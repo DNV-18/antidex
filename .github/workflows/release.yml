@@ -52,7 +52,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" "$DMG" --repo "$GITHUB_REPOSITORY" \
-            --draft --verify-tag --title "Antidex $GITHUB_REF_NAME" \
+            --verify-tag --title "Antidex $GITHUB_REF_NAME" \
             --notes "适用于 macOS 13 及以上，支持 Apple Silicon 和 Intel。运行需要本机已安装 Python 3.9 或更高版本。
 
           此构建使用 Ad Hoc 签名，未经 Apple 公证。macOS 可能会阻止打开。
