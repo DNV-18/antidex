@@ -19,6 +19,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Require the tag to point to the tip of main
+        shell: bash
+        run: |
+          main_sha=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$(git rev-parse HEAD)" != "$main_sha" ]]; then
+            echo "::error::$GITHUB_REF_NAME must point to the latest commit on origin/main. Push main before the tag."
+            exit 1
+          fi
+
       - name: Check the app version against the tag
         run: |
           version=$(plutil -extract CFBundleShortVersionString raw -o - mac/Info.plist)
@@ -32,7 +41,7 @@ jobs:
 
       - name: Build and verify the universal app
         run: |
-          ./mac/build.sh
+          ./mac/build.sh --no-install
           lipo dist/Antidex.app/Contents/MacOS/Antidex -verify_arch arm64 x86_64
           codesign --verify --deep --strict dist/Antidex.app
 
@@ -46,8 +55,7 @@ jobs:
           hdiutil verify "$dmg"
           echo "DMG=$dmg" >> "$GITHUB_ENV"
 
-      # Public Actions artifacts could expose the installer before review.
-      - name: Attach the DMG directly to an unpublished release
+      - name: Publish the release with the DMG
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

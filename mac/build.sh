@@ -1,12 +1,41 @@
 #!/bin/bash
 set -euo pipefail
 
+if [[ $# -gt 1 || ($# -eq 1 && $1 != --no-install) ]]; then
+    echo "Usage: $0 [--no-install]" >&2
+    exit 2
+fi
+
+# Stage on the destination volume so an incomplete copy never replaces the app.
+begin_stage() {
+    target="$1/Antidex.app"
+    stage="$(mktemp -d "$1/.antidex-build.XXXXXXXX")"
+    app="$stage/Antidex.app"
+    trap clean_stage EXIT
+}
+
+clean_stage() {
+    if [[ -d "$stage/previous.app" && ! -e "$target" ]]; then
+        mv "$stage/previous.app" "$target" || return 1
+    fi
+    rm -rf "$stage"
+}
+
+finish_stage() {
+    codesign --verify --strict "$app"
+    if [[ -e "$target" ]]; then
+        mv "$target" "$stage/previous.app"
+    fi
+    mv "$app" "$target"
+    clean_stage
+    trap - EXIT
+    echo "$target"
+}
+
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dist="$root/dist"
 mkdir -p "$dist"
-stage="$(mktemp -d "$dist/.antidex-build.XXXXXXXX")"
-trap 'rm -rf "$stage"' EXIT
-app="$stage/Antidex.app"
+begin_stage "$dist"
 contents="$app/Contents"
 resources="$contents/Resources"
 mkdir -p "$contents/MacOS" "$resources/web" "$resources/collectors"
@@ -22,13 +51,19 @@ xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -fobjc-arc -Os -W
     -framework UniformTypeIdentifiers \
     "$root/mac/main.m" "$root/mac/QuotaAlerts.m" "$root/mac/MarkdownRenderer.m" -o "$contents/MacOS/Antidex"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+finish_stage
 
-if [ -e "$dist/Antidex.app" ]; then
-    mv "$dist/Antidex.app" "$stage/previous.app"
+if [[ ${1:-} == --no-install ]]; then
+    exit 0
 fi
-if ! mv "$app" "$dist/Antidex.app"; then
-    if [ -d "$stage/previous.app" ]; then mv "$stage/previous.app" "$dist/Antidex.app"; fi
-    exit 1
+
+begin_stage /Applications
+if [[ -e "$target" || -L "$target" ]]; then
+    bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$dist/Antidex.app/Contents/Info.plist")"
+    if [[ -L "$target" || "$(plutil -extract CFBundleIdentifier raw -o - "$target/Contents/Info.plist")" != "$bundle_id" ]]; then
+        echo "Refusing to replace an unrelated app or symlink at $target" >&2
+        exit 1
+    fi
 fi
-echo "$dist/Antidex.app"
+ditto "$dist/Antidex.app" "$app"
+finish_stage

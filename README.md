@@ -1,6 +1,6 @@
 # Antidex
 
-Antidex 是一个 macOS 菜单栏用量监测器。[从源码构建](#从源码运行)并打开 `dist/Antidex.app` 后，点击右上角的图标展开用量浮层。图标外圈是 Codex 的六瓣轮廓，中央是 Gemini 彩色四角星，背景透明。采集服务启动后会提前载入浮层。再点图标、点外部或按 Esc 收起，页面暂停刷新，后台采集继续。下次打开先显示已有数据，随后更新。浮层右上角的设置按钮会打开独立设置窗口。
+Antidex 是一个 macOS 菜单栏用量监测器。[从源码构建](#从源码运行)并打开「应用程序」中的 Antidex 后，点击右上角的图标展开用量浮层。图标外圈是 Codex 的六瓣轮廓，中央是 Gemini 彩色四角星，背景透明。采集服务启动后会提前载入浮层。再点图标、点外部或按 Esc 收起，页面暂停刷新，后台采集继续。下次打开先显示已有数据，随后更新。浮层右上角的设置按钮会打开独立设置窗口。
 
 右键点击菜单栏图标，或按住 Control 单击，可直接打开「查看额度」「调用监控」「立即同步额度」「额度提醒设置…」「设置…」或退出应用。
 
@@ -78,8 +78,10 @@ python3 antidex.py serve --open
 
 ```sh
 ./mac/build.sh
-open dist/Antidex.app
+open /Applications/Antidex.app
 ```
+
+默认构建会保留 `dist/Antidex.app`，并将验证过签名的应用安装到 `/Applications/Antidex.app`。如果旧版正在运行，请先退出再打开新版。只想构建或没有安装权限时，运行 `./mac/build.sh --no-install`。
 
 运行自动化测试
 
@@ -96,16 +98,17 @@ xcrun clang -Imac -fobjc-arc -framework AppKit -framework WebKit tests/markdown.
 
 菜单栏应用使用 AppKit 和系统 WebKit。它从 Homebrew 或系统命令行工具中查找 Python 3。
 
-## 用标签生成发布草稿
+## 从 main 发布新版本
 
-先将 [Info.plist](mac/Info.plist) 中的 `CFBundleShortVersionString` 设为本次版本号，同时递增 `CFBundleVersion`。把这些改动和本次源码一起提交并推送，再给这个提交打标签。
+先将 [Info.plist](mac/Info.plist) 中的 `CFBundleShortVersionString` 设为本次版本号，同时递增 `CFBundleVersion`。把这些改动和本次源码一起提交到本地 `main` 后执行以下命令。
 
 ```sh
 version=$(plutil -extract CFBundleShortVersionString raw -o - mac/Info.plist)
-git tag "v$version"
+git push origin main
+git tag "v$version" main
 git push origin "refs/tags/v$version"
 ```
 
-推送新的 `v主版本.次版本.修订号` 标签会触发 [GitHub Actions](.github/workflows/release.yml)。GitHub 在临时 Mac 上检出标签对应的提交，核对版本，运行测试，构建双架构应用，再制作并校验 DMG。普通分支提交不会触发发布。
+推送新的 `v主版本.次版本.修订号` 标签会触发 [GitHub Actions](.github/workflows/release.yml)。标签指向的提交必须与检查时远端 `main` 的最新提交一致，版本号也必须与应用一致。单独推分支不会触发发布，单独推标签不会更新远端分支。
 
-DMG 直接上传到 GitHub Release 草稿，无需手动上传。仓库写入者可在 Releases 中下载试装，核对 SHA-256 并补充更新说明。点击 **Publish release** 后用户才能下载。当前构建使用 Ad Hoc 签名，未经 Apple 公证。
+GitHub 在临时 Mac 上运行测试，构建双架构应用，制作并校验 DMG。通过后自动公开 GitHub Release，附上 DMG 和 SHA-256。当前构建使用 Ad Hoc 签名，未经 Apple 公证。
