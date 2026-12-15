@@ -49,7 +49,7 @@ install -m 644 "$root/mac/Info.plist" "$contents/"
 xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -fobjc-arc -Os -Wall -Wextra \
     -framework AppKit -framework Foundation -framework ServiceManagement -framework WebKit -framework UserNotifications \
     -framework UniformTypeIdentifiers \
-    "$root/mac/main.m" "$root/mac/QuotaAlerts.m" "$root/mac/MarkdownRenderer.m" -o "$contents/MacOS/Antidex"
+    "$root/mac/main.m" "$root/mac/AppUpdates.m" "$root/mac/QuotaAlerts.m" "$root/mac/MarkdownRenderer.m" -o "$contents/MacOS/Antidex"
 codesign --force --sign - "$app"
 finish_stage
 

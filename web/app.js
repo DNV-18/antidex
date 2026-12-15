@@ -484,6 +484,9 @@
   resetUse.addEventListener("click",() => requestReset(false));
   window.addEventListener("antidex-native",({detail}) => {
     if (!native) return;
+    const release = $("app-release");
+    release.hidden = !detail?.update?.available;
+    if (!release.hidden) release.firstElementChild.textContent = "Antidex " + detail.update.latest + " 可用";
     const key = typeof detail?.reset_key === "string" ? detail.reset_key : "";
     if (resetKey !== key) cancelResetPreview();
     resetKey = key;
@@ -902,6 +905,7 @@
     else { await flushPanelState(); location.assign("/settings"); }
   });
   $("dismiss").addEventListener("click",()=>send("close"));
+  $("app-release").addEventListener("click",()=>send("openRelease"));
   $("quit").addEventListener("click",()=>send("quit"));
   reload.addEventListener("click",syncPanel);
   media.addEventListener("change",applyTheme);

@@ -460,8 +460,24 @@ function requestLogin(enabled) {
   }, 12000);
 }
 
+function renderUpdate({current, latest, available, checking, error, checkedAt}) {
+  byId("app-update").hidden = false;
+  byId("app-version").textContent = current;
+  byId("check-updates").disabled = checking;
+  byId("open-release").hidden = !available;
+  const status = byId("update-status");
+  status.toggleAttribute("data-error", !checking && !!error);
+  status.title = checkedAt ? "上次检查 " + new Date(checkedAt * 1000).toLocaleString("zh-CN") : "";
+  if (checking) status.textContent = "正在检查更新…";
+  else if (error) status.textContent = error;
+  else if (available) status.textContent = "有新版本 " + latest;
+  else if (!latest) status.textContent = "尚未检查更新";
+  else status.textContent = current === latest ? "已是最新版" : "最新正式版 " + latest;
+}
+
 window.addEventListener("antidex-native", ({detail}) => {
   if (!detail) return;
+  if (native && detail.update?.current) renderUpdate(detail.update);
   if (detail.error) showError(detail.error);
   if (!detail.login_status) return;
   clearTimeout(loginTimer);
@@ -527,6 +543,12 @@ byId("refresh-rate").addEventListener("click", () => save({}, true));
 byId("reset-rate").addEventListener("click", () => { if (catalog) save({usd_cny:catalog.default_usd_cny}); });
 byId("login").addEventListener("change", event => requestLogin(event.target.checked));
 byId("approve-login").addEventListener("click", () => sendNative("openLoginSettings"));
+byId("check-updates").addEventListener("click", () => {
+  if (!sendNative("checkUpdates")) showError("无法检查更新，请重新打开设置。");
+});
+byId("open-release").addEventListener("click", () => {
+  if (!sendNative("openRelease")) showError("无法打开 GitHub 下载页。");
+});
 byId("quota_alerts").addEventListener("change", event => {
   if (!event.target.checked) { save({quota_alerts:false}); return; }
   // Commit the preference only after a positive macOS authorization result.

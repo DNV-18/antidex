@@ -4,6 +4,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <math.h>
 #include <signal.h>
+#import "AppUpdates.h"
 #import "QuotaAlerts.h"
 #import "MarkdownRenderer.h"
 
@@ -69,6 +70,8 @@ static const CGFloat DefaultPanelHeight = 580;
 @interface Monitor : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate,
                               WKScriptMessageHandler, NSPopoverDelegate>
 @property (strong) NSStatusItem *item;
+@property (strong) AppUpdates *updates;
+@property BOOL showUpdateResult;
 @property (strong) QuotaAlerts *quotaAlerts;
 @property (strong) NSPopover *popover;
 @property (strong) MeterSurface *panel;
@@ -134,6 +137,17 @@ static const CGFloat DefaultPanelHeight = 580;
     [main addItemWithTitle:@"编辑" action:nil keyEquivalent:@""].submenu = edit;
     NSApp.mainMenu = main;
     [self connect];
+
+    // GitHub uses the system network settings, separate from the loopback client.
+    NSURLSessionConfiguration *github = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    github.HTTPCookieStorage = nil;
+    github.URLCredentialStorage = nil;
+    github.timeoutIntervalForResource = 20;
+    self.updates = [[AppUpdates alloc] initWithVersion:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]
+                                              defaults:NSUserDefaults.standardUserDefaults configuration:github];
+    __weak Monitor *owner = self;
+    self.updates.onChange = ^{ [owner updateCheckChanged]; };
+    [self.updates start];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible {
@@ -183,8 +197,49 @@ static const CGFloat DefaultPanelHeight = 580;
     addCommand(@"额度提醒设置…", @"alerts");
     [menu addItemWithTitle:@"设置…" action:@selector(openSettings:) keyEquivalent:@","].target = self;
     [menu addItem:NSMenuItem.separatorItem];
+    [menu addItemWithTitle:[@"Antidex " stringByAppendingString:self.updates.current] action:nil keyEquivalent:@""];
+    NSDictionary *update = self.updates.state;
+    if ([update[@"available"] boolValue]) {
+        NSString *title = [NSString stringWithFormat:@"前往 GitHub 下载 %@…", update[@"latest"]];
+        [menu addItemWithTitle:title action:@selector(openRelease:) keyEquivalent:@""].target = self;
+    }
+    BOOL checking = [update[@"checking"] boolValue];
+    [menu addItemWithTitle:checking ? @"正在检查更新…" : @"检查更新…"
+                    action:checking ? NULL : @selector(checkUpdates:) keyEquivalent:@""].target = self;
+    [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"退出 Antidex" action:@selector(terminate:) keyEquivalent:@"q"].target = NSApp;
     return menu;
+}
+
+- (void)openRelease:(id)sender {
+    NSURL *url = self.updates.releaseURL;
+    if (url) [NSWorkspace.sharedWorkspace openURL:url];
+}
+
+- (void)checkUpdates:(id)sender {
+    self.showUpdateResult = YES;
+    [self.updates check];
+}
+
+- (void)updateCheckChanged {
+    if (self.quitting) return;
+    [self sendNativeStateTo:self.settings.web error:nil];
+    [self sendNativeStateTo:self.panel.web error:nil];
+    NSDictionary *update = self.updates.state;
+    if (!self.showUpdateResult || [update[@"checking"] boolValue]) return;
+    self.showUpdateResult = NO;
+    NSAlert *alert = [NSAlert new];
+    NSString *latest = update[@"latest"], *error = update[@"error"];
+    BOOL available = !error.length && self.updates.releaseURL;
+    if (error.length) alert.messageText = @"检查更新失败";
+    else if (available) alert.messageText = [@"发现新版本 " stringByAppendingString:latest];
+    else alert.messageText = [latest isEqual:self.updates.current] ? @"已是最新版" : @"当前版本高于最新正式版";
+    NSString *detail = error.length ? error : [@"GitHub 最新正式版 " stringByAppendingString:latest];
+    alert.informativeText = [NSString stringWithFormat:@"当前版本 %@\n%@", self.updates.current, detail];
+    if (available) [alert addButtonWithTitle:@"去 GitHub 下载"];
+    [alert addButtonWithTitle:available ? @"稍后" : @"好"];
+    [NSApp activateIgnoringOtherApps:YES];
+    if ([alert runModal] == NSAlertFirstButtonReturn && available) [self openRelease:nil];
 }
 
 - (void)deliverCommand:(MeterSurface *)surface {
@@ -731,6 +786,7 @@ static const CGFloat DefaultPanelHeight = 580;
         default: break;
     }
     NSMutableDictionary *state = [@{@"login_enabled": @(code == SMAppServiceStatusEnabled), @"login_status": status} mutableCopy];
+    if (web == self.settings.web || web == self.panel.web) state[@"update"] = self.updates.state;
     // Only the menu panel and its own collector share this per-launch capability.
     if (web == self.panel.web && self.child.running && self.resetKey) state[@"reset_key"] = self.resetKey;
     if (web == self.turn.web && self.selectedTurn) {
@@ -843,6 +899,8 @@ static const CGFloat DefaultPanelHeight = 580;
             self.popover.contentSize = NSMakeSize(PanelWidth, [self panelHeight:height]);
         }
     } else if ([action isEqual:@"nativeState"]) [self sendNativeStateTo:web error:nil];
+    else if ([action isEqual:@"checkUpdates"] && web == self.settings.web) [self.updates check];
+    else if ([action isEqual:@"openRelease"] && (web == self.settings.web || web == self.panel.web)) [self openRelease:nil];
     else if ([action isEqual:@"login"] && web == self.settings.web && [body[@"enabled"] isKindOfClass:NSNumber.class]) {
         [self updateLogin:[body[@"enabled"] boolValue] web:web];
     } else if ([action isEqual:@"openLoginSettings"] && web == self.settings.web) {
@@ -890,6 +948,7 @@ static const CGFloat DefaultPanelHeight = 580;
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
     self.quitting = YES;
+    [self.updates stop];
     [self.retry invalidate];
     [self.statusTimer invalidate];
     [self.statusRequest cancel];

@@ -2,7 +2,7 @@
 
 Antidex 是一个 macOS 菜单栏用量监测器。[从源码构建](#从源码运行)并打开「应用程序」中的 Antidex 后，点击右上角的图标展开用量浮层。图标外圈是 Codex 的六瓣轮廓，中央是 Gemini 彩色四角星，背景透明。采集服务启动后会提前载入浮层。再点图标、点外部或按 Esc 收起，页面暂停刷新，后台采集继续。下次打开先显示已有数据，随后更新。浮层右上角的设置按钮会打开独立设置窗口。
 
-右键点击菜单栏图标，或按住 Control 单击，可直接打开「查看额度」「调用监控」「立即同步额度」「额度提醒设置…」「设置…」或退出应用。
+右键点击菜单栏图标，或按住 Control 单击，可查看当前版本、检查更新、查看额度与调用监控、立即同步额度、打开提醒设置或退出应用。
 
 ## 看用量
 
@@ -42,6 +42,8 @@ Antidex 是一个 macOS 菜单栏用量监测器。[从源码构建](#从源码�
 
 ## 设置
 
+- 设置侧栏和菜单栏右键菜单都能查看当前版本并点「检查更新」。macOS 应用首次启动时向 [GitHub](https://github.com/DNV-18/antidex/releases/latest) 查询最新正式版，之后从上一次检查结束起计时 24 小时。退出后再开会沿用本机记录，到期后再启动会立即检查。手动检查随时可用，并重新计时。日志采集和手动同步额度不会触发版本检查。
+- 版本检查只读取公开发布信息，版本比较在本机完成。发现新版后，面板、设置和右键菜单会显示 GitHub 下载入口。应用不会自动下载安装。网络异常时会保留上次成功取得的版本信息。
 - 在「通用 → 菜单栏」可选仅图标、今日 Token、今日 API 等价人民币、Codex 自动额度，也可固定单个额度窗口、并排显示两个窗口或显示关注窗口中最低的剩余百分比。双额度默认显示 Codex 和 Gemini 周额度，例如 `C 93% G 30%`。可切换周期和左右顺序。没有有效快照时显示「—」。
 - 外观支持跟随系统、浅色和深色。调用监控的默认时段可设置为今天或额度周。
 - 「通用 → 菜单栏」中的「记住上次弹窗位置」默认开启。重新打开弹窗或重启应用后，会恢复上次的页面、滚动位置和调用筛选。「今天」按当前本地日期统计，「额度周」随重置时间更新，自定义区间保留选定的起止时间。关闭开关会清除已保存的位置，下次从额度页打开。
@@ -89,10 +91,11 @@ open /Applications/Antidex.app
 python3 -B -m unittest discover -s tests
 ```
 
-在 macOS 上可单独验证 Markdown 的原生解析、页面渲染和原文切换。
+在 macOS 上可单独验证版本检查和 Markdown 渲染。版本测试使用模拟的 GitHub 响应。
 
 ```sh
 temp_dir="$(mktemp -d)"
+xcrun clang -Imac -fobjc-arc -framework Foundation tests/app_updates.m mac/AppUpdates.m -o "$temp_dir/updates-test" && "$temp_dir/updates-test"
 xcrun clang -Imac -fobjc-arc -framework AppKit -framework WebKit tests/markdown.m mac/MarkdownRenderer.m -o "$temp_dir/markdown-test" && "$temp_dir/markdown-test"
 ```
 
