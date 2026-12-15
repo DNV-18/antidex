@@ -95,3 +95,17 @@ xcrun clang -Imac -fobjc-arc -framework AppKit -framework WebKit tests/markdown.
 ```
 
 菜单栏应用使用 AppKit 和系统 WebKit。它从 Homebrew 或系统命令行工具中查找 Python 3。
+
+## 用标签生成发布草稿
+
+先将 [Info.plist](mac/Info.plist) 中的 `CFBundleShortVersionString` 设为本次版本号，同时递增 `CFBundleVersion`。把这些改动和本次源码一起提交并推送，再给这个提交打标签。
+
+```sh
+version=$(plutil -extract CFBundleShortVersionString raw -o - mac/Info.plist)
+git tag "v$version"
+git push origin "refs/tags/v$version"
+```
+
+推送新的 `v主版本.次版本.修订号` 标签会触发 [GitHub Actions](.github/workflows/release.yml)。GitHub 在临时 Mac 上检出标签对应的提交，核对版本，运行测试，构建双架构应用，再制作并校验 DMG。普通分支提交不会触发发布。
+
+DMG 直接上传到 GitHub Release 草稿，无需手动上传。仓库写入者可在 Releases 中下载试装，核对 SHA-256 并补充更新说明。点击 **Publish release** 后用户才能下载。当前构建使用 Ad Hoc 签名，未经 Apple 公证。
