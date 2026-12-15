@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="查看本机 Codex 和 Antigravity 的具体额度、逐次调用与人民币估算。">
+  <title>Antidex · 用量监测</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/dropdown.css">
+  <script defer src="/dropdown.js"></script>
+  <script defer src="/virtual-list.js"></script>
+  <script defer src="/format.js"></script>
+  <script defer src="/monitor.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="tune" viewBox="0 0 20 20"><path d="M2.5 6h5m4.5 0h5.5m-15 8h9m4.5 0h1.5"/><circle cx="9.7" cy="6" r="2.2"/><circle cx="13.6" cy="14" r="2.2"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+  <symbol id="calendar" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="13" rx="2"/><path d="M3 8.5h14M6.5 2.5v4m7-4v4"/></symbol>
+  <symbol id="models" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+  <symbol id="metric-cost" viewBox="0 0 20 20"><path d="m4 3 6 7 6-7M4.5 10h11m-11 3.5h11M10 10v7"/></symbol>
+  <symbol id="metric-calls" viewBox="0 0 20 20"><path d="M3 10h3l2.5-7 3 14 2.5-7h3"/></symbol>
+  <symbol id="metric-input" viewBox="0 0 20 20"><path d="M10 2.5v10m-4-4 4 4 4-4M3 12v3.5q0 1.5 1.5 1.5h11q1.5 0 1.5-1.5V12"/></symbol>
+  <symbol id="metric-rate" viewBox="0 0 20 20"><path d="M4 16 16 4"/><circle cx="5.5" cy="5.5" r="2.2"/><circle cx="14.5" cy="14.5" r="2.2"/></symbol>
+  <symbol id="refresh" viewBox="0 0 20 20"><path d="M16.5 7.1a6.1 6.1 0 1 0 0 5.9M16.5 3.7v3.9h-3.9"/></symbol>
+  <symbol id="power" viewBox="0 0 20 20"><path d="M10 2.8v7.1m-3.6-5a6.3 6.3 0 1 0 7.2 0"/></symbol>
+</svg>
+<div class="shell" id="shell">
+  <header>
+    <a class="skip" href="#content">跳到内容</a>
+    <h1><img src="/logo.svg" alt="" width="27" height="27">Antidex</h1>
+    <div class="view-switch" role="group" aria-label="页面">
+      <button type="button" data-view="quotas" aria-pressed="true" aria-controls="quotas-view">额度</button>
+      <button type="button" data-view="monitor" aria-pressed="false" aria-controls="monitor-view">调用监控</button>
+    </div>
+    <div class="actions">
+      <button id="open-settings" class="icon-button" type="button" aria-label="打开设置" title="设置"><svg aria-hidden="true"><use href="#tune"/></svg></button>
+      <button id="dismiss" class="icon-button native-only" type="button" aria-label="收起浮层" title="收起浮层"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+  </header>
+  <main id="content" tabindex="-1">
+    <p class="notice" id="notice" role="status" hidden></p>
+    <section id="quotas-view" aria-label="实时额度">
+      <div id="quota-groups"></div>
+    </section>
+    <section id="monitor-view" aria-label="调用监控" hidden></section>
+  </main>
+  <footer>
+    <span class="signal" id="signal"></span><span id="updated">正在读取…</span>
+    <button class="icon-button" type="button" id="reload" title="同步调用记录、额度和重置卡"><svg aria-hidden="true"><use href="#refresh"/></svg><span class="sync-label">同步</span></button>
+    <button class="quit native-only" type="button" id="quit"><svg aria-hidden="true"><use href="#power"/></svg>退出</button>
+  </footer>
+</div>
+</body>
+</html>

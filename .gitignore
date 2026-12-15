@@ -1,0 +1,17 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+/dist/
+/output/
+
+# Local usage data and settings
+*.sqlite*
+*.db
+*.jsonl
+*.jsonl.zst
+*.log
+runtime.json
+service.lock
+.env
+.env.*

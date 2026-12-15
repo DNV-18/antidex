@@ -1,0 +1,41 @@
+.dropdown {
+  appearance:none; display:inline-flex; align-items:center; justify-content:space-between;
+  gap:7px; min-width:0; text-align:left; white-space:nowrap;
+}
+.dropdown-value { overflow:hidden; text-overflow:ellipsis }
+.dropdown::after {
+  content:""; flex:none; width:6px; height:6px; margin:-3px 2px 0;
+  border:solid var(--muted); border-width:0 1.4px 1.4px 0; transform:rotate(45deg);
+}
+.dropdown[aria-expanded="true"]::after { margin-top:3px; transform:rotate(225deg) }
+.dropdown-menu {
+  position:fixed; z-index:20; width:max-content; max-width:calc(100vw - 16px);
+  overflow:auto; overscroll-behavior:contain; padding:4px; border:1px solid var(--line);
+  border-radius:12px; background:var(--surface,var(--paper));
+  box-shadow:0 8px 24px #11152620,0 2px 5px #11152612;
+  font-size:12.5px; font-weight:500; line-height:1.4; -webkit-user-select:none; user-select:none;
+}
+.dropdown-menu [role="option"] {
+  display:flex; align-items:center; gap:8px; min-height:30px; padding:5px 10px;
+  border-radius:7px; cursor:pointer;
+}
+.dropdown-menu [role="option"] + [role="option"] { margin-top:2px }
+.dropdown-menu svg {
+  flex:none; width:15px; height:15px; fill:none; stroke:currentColor;
+  stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; color:var(--muted);
+}
+.dropdown-menu [role="option"]::after {
+  content:""; flex:none; width:6px; height:10px; margin:-2px 2px 0 auto;
+  border:solid transparent; border-width:0 1.6px 1.6px 0; transform:rotate(45deg);
+}
+.dropdown-menu .highlight { background:var(--soft,var(--active)) }
+.dropdown-menu [aria-selected="true"] {
+  background:var(--selection,var(--control)); color:var(--on-selection,var(--on-control)); font-weight:600;
+}
+.dropdown-menu [aria-selected="true"]::after { border-color:currentColor }
+.dropdown-menu [aria-selected="true"] svg { color:inherit }
+@media (prefers-reduced-motion:no-preference) {
+  .dropdown::after { transition:transform .14s }
+  .dropdown-menu { animation:dropdown-in .11s ease-out }
+  @keyframes dropdown-in { from { opacity:0 } }
+}

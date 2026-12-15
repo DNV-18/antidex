@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Antidex 设置</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/dropdown.css">
+  <script src="/dropdown.js" defer></script>
+  <script src="/settings.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#content">跳至设置内容</a>
+  <aside>
+    <div class="brand">
+      <img src="/logo.svg" width="34" height="34" alt="">
+      <div><b>Antidex</b><div class="brand-sources"><span>Codex</span> / <span>Antigravity</span></div></div>
+    </div>
+    <nav aria-label="设置分类">
+      <a href="#general" aria-current="page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h4m4 0h6M3 10h8m4 0h2M3 15h2m4 0h8"/><circle cx="9" cy="5" r="2"/><circle cx="13" cy="10" r="2"/><circle cx="7" cy="15" r="2"/></svg>通用</a>
+      <a href="#sources"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="5" rx="6.5" ry="2.5"/><path d="M3.5 5v10c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5V5m-13 5c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5"/></svg>数据源</a>
+      <a href="#pricing"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.5h12v15l-2-1.5-2 1.5-2-1.5-2 1.5L6 16l-2 1.5zM7.5 6l2.5 3 2.5-3M7.5 10h5M10 9v4.5"/></svg>计价</a>
+    </nav>
+  </aside>
+  <main id="content" tabindex="-1">
+    <header><h1 id="title">通用</h1><span id="feedback" role="status" aria-live="polite"></span></header>
+    <div id="problem" role="alert" hidden><span id="problem-text"></span><button id="retry" type="button" hidden>重试</button></div>
+    <fieldset id="preferences" disabled>
+      <section id="general-pane" aria-labelledby="title">
+        <h2>外观</h2>
+        <div class="rows">
+          <div class="row"><span id="appearance-label">主题</span><div class="segment" role="radiogroup" aria-labelledby="appearance-label">
+            <label><input type="radio" name="theme" value="system"><span>跟随系统</span></label>
+            <label><input type="radio" name="theme" value="light"><span>浅色</span></label>
+            <label><input type="radio" name="theme" value="dark"><span>深色</span></label>
+          </div></div>
+        </div>
+        <h2>菜单栏</h2>
+        <div class="rows">
+          <div class="row"><label for="menu_display">图标旁显示</label><button type="button" id="menu_display" name="menu_display"></button></div>
+          <div class="row" id="quota-pin-row" hidden>
+            <label for="menu_quota_pin">额度窗口</label><button type="button" id="menu_quota_pin" name="menu_quota_pin"></button>
+          </div>
+          <div class="row quota-pair" id="quota-pair-row" hidden>
+            <div><span>左右窗口</span><p class="note numeric" id="quota-example"></p></div>
+            <div class="quota-picks">
+              <button type="button" id="quota-left" aria-label="左侧额度窗口"></button>
+              <button type="button" id="quota-swap" aria-label="交换左右窗口" title="交换左右窗口">⇄</button>
+              <button type="button" id="quota-right" aria-label="右侧额度窗口"></button>
+            </div>
+          </div>
+          <div class="window-options" id="quota-favorites-row" hidden>
+            <p class="note" id="favorites-note">至少选一项。跳过已暂停、已过期或没有百分比的窗口。</p>
+            <div class="window-grid" id="quota-favorites" role="group" aria-labelledby="favorites-note"></div>
+          </div>
+          <div class="row"><span id="period-label">调用监控默认时段</span><div class="segment" role="radiogroup" aria-labelledby="period-label">
+            <label><input type="radio" name="default_period" value="day"><span>当天</span></label>
+            <label><input type="radio" name="default_period" value="week"><span>额度周</span></label>
+          </div></div>
+          <div class="row"><div><label for="remember_panel_position">记住上次弹窗位置</label><p class="note" id="position-note">再次打开时恢复上次的页面、筛选和滚动位置。</p></div><input id="remember_panel_position" name="remember_panel_position" class="switch" type="checkbox" role="switch" aria-describedby="position-note"></div>
+        </div>
+        <h2 id="alerts-heading">额度提醒</h2>
+        <div class="rows">
+          <div class="row"><div><label for="quota_alerts">低额度通知</label><p class="note" id="alerts-note"></p></div><input id="quota_alerts" class="switch" type="checkbox" role="switch" disabled aria-describedby="alerts-note"></div>
+          <div class="row" id="recovery-row" hidden><div><label for="quota_recovery">额度恢复通知</label><p class="note" id="recovery-note">低额度提醒后，剩余额度回到阈值以上时通知。</p></div><input id="quota_recovery" name="quota_recovery" class="switch" type="checkbox" role="switch" aria-describedby="recovery-note"></div>
+          <details id="threshold-details">
+            <summary>低额度阈值<span class="muted" id="threshold-summary"></span></summary>
+            <form id="threshold-form" class="window-options">
+              <div class="threshold-default"><label for="quota_threshold">默认阈值</label><div class="rate-entry"><input id="quota_threshold" type="number" inputmode="numeric" min="1" max="99" step="1" required><span>%</span></div></div>
+              <p class="note" id="threshold-note">各窗口可单独设置百分比，留空沿用默认值。用于额度标记与通知。</p>
+              <div class="window-grid" id="threshold-grid" role="group" aria-labelledby="threshold-note"></div>
+              <div class="threshold-actions"><button type="button" id="clear-thresholds">清空单独设置</button><button type="submit" class="apply">应用</button></div>
+            </form>
+          </details>
+        </div>
+        <h2>启动</h2>
+        <div class="rows">
+          <div class="row"><div><label for="login">登录时启动 Antidex</label><p class="note" id="login-note"></p></div><input id="login" class="switch" type="checkbox" role="switch" disabled aria-describedby="login-note"></div>
+          <div id="login-approval" class="row" hidden><span>系统登录项</span><button id="approve-login" type="button">打开系统设置</button></div>
+        </div>
+      </section>
+      <section id="sources-pane" aria-labelledby="title" hidden>
+        <h2>采集来源</h2>
+        <div class="rows">
+          <div class="source codex">
+            <img src="/codex.svg" width="30" height="30" alt="">
+            <div class="source-info"><div class="source-name"><label for="codex_enabled">Codex</label><span class="state" id="codex-state"></span></div><p class="note" id="codex-detail"></p></div>
+            <input id="codex_enabled" name="codex_enabled" class="switch" type="checkbox" role="switch" aria-describedby="codex-detail">
+          </div>
+          <div class="source antigravity">
+            <img src="/antigravity.svg" width="30" height="30" alt="">
+            <div class="source-info"><div class="source-name"><label for="antigravity_enabled">Antigravity</label><span class="state" id="antigravity-state"></span></div><p class="note" id="antigravity-detail"></p></div>
+            <input id="antigravity_enabled" name="antigravity_enabled" class="switch" type="checkbox" role="switch" aria-describedby="antigravity-detail">
+          </div>
+        </div>
+        <p class="footnote">暂停后保留历史记录，恢复时继续补录。</p>
+        <h2>本机采集</h2>
+        <div class="rows">
+          <div class="row"><label for="refresh_seconds">日志检查间隔</label><button type="button" id="refresh_seconds" name="refresh_seconds"></button></div>
+          <div class="row"><div><span>用量数据库</span><p class="note" id="folder-note">计量记录保存在本机。</p></div><button id="open-folder" type="button">在访达中打开</button></div>
+        </div>
+      </section>
+      <section id="pricing-pane" aria-labelledby="title" hidden>
+        <h2>人民币折算</h2>
+        <div class="rows">
+          <form id="rate-form" class="rate-form">
+            <label for="usd_cny">每 1 美元折合人民币</label>
+            <div class="rate-entry"><input type="number" id="usd_cny" name="usd_cny" inputmode="decimal" min="0.01" max="100" step="any" required><span>元</span><button type="submit" class="apply">应用</button></div>
+          </form>
+          <div class="row"><p id="fx-reference" class="note">正在读取参考汇率…</p><div class="rate-actions">
+            <button id="refresh-rate" type="button">刷新汇率</button>
+            <button id="reset-rate" type="button" disabled>恢复内置值</button>
+          </div></div>
+        </div>
+        <p class="footnote">刷新会应用欧洲央行最新公布的参考汇率。当前汇率也用于历史用量折算。</p>
+        <h2>API 等价估算</h2>
+        <div class="rows">
+          <div class="row"><span>额度周可估价调用</span><output id="coverage" class="numeric">—</output></div>
+          <details id="unpriced"><summary>未估价调用<span id="unpriced-count" class="muted">全部时间</span></summary>
+            <div class="catalog-inner">
+              <input id="unpriced-filter" type="search" aria-label="筛选未估价调用" placeholder="查找来源、模型、档位或原因" autocomplete="off" spellcheck="false">
+              <div class="table-scroll" id="unpriced-table"><table><thead><tr><th scope="col">模型与原因</th><th scope="col">调用次数</th><th scope="col">已记录 Token</th></tr></thead><tbody id="unpriced-rows"></tbody></table></div>
+              <p id="unpriced-note" class="note">正在读取…</p>
+            </div>
+          </details>
+          <div class="catalog-update">
+            <div class="row"><div><span>官方 API 费率</span><p class="note" id="catalog-date"></p></div>
+              <button type="button" id="check-prices">检查最新费率</button>
+            </div>
+            <div class="catalog-inner" id="price-result" hidden>
+              <p class="note" id="price-message" role="status"></p>
+              <div class="note" id="price-sources"></div>
+              <div id="price-preview" hidden>
+                <p class="note">美元 / 百万 Token，划线为原价。预览 30 分钟内有效。</p>
+                <div class="table-scroll"><table><thead><tr><th scope="col">模型与档位</th><th scope="col">输入</th><th scope="col">缓存读取</th><th scope="col">输出</th></tr></thead><tbody id="price-changes"></tbody></table></div>
+                <div class="rate-actions">
+                  <button type="button" id="dismiss-prices">暂不更新</button>
+                  <button type="button" id="apply-prices" class="apply">应用并重估</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <details id="catalog"><summary>模型费率表<span id="catalog-count" class="muted"></span></summary>
+            <div class="catalog-inner">
+              <p class="note" id="catalog-note"></p>
+              <input id="model-filter" type="search" aria-label="查找模型" placeholder="查找模型" autocomplete="off" spellcheck="false">
+              <div class="table-scroll"><table><thead><tr><th scope="col">模型与档位</th><th scope="col">输入</th><th scope="col">缓存读取</th><th scope="col">输出</th></tr></thead><tbody id="rate-rows"></tbody></table></div>
+              <p class="note" id="no-models" hidden>没有匹配的模型。</p>
+            </div>
+          </details>
+        </div>
+        <p class="footnote">仅汇总按官方 API 费率可估价的调用。订阅账单以供应商为准。</p>
+      </section>
+    </fieldset>
+  </main>
+</body>
+</html>

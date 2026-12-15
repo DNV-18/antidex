@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="180" height="180" viewBox="7 7 166 166" role="img" aria-labelledby="title">
+  <title id="title">Codex</title>
+  <style>
+    .knot { fill:#383a48 }
+    @media (prefers-color-scheme:dark) { .knot { fill:#d5d5dc } }
+  </style>
+  <defs><path id="strand" d="M81.818 12.717 C64.889 12.717 49.849 23.601 44.608 39.675 L42.718 50.713 L42.718 87.298 C42.718 89.128 43.659 90.752 45.232 91.693 L74.687 108.666 L74.687 58.391 L74.695 58.391 L74.695 56.005 L104.509 38.785 C107.392 37.117 110.532 35.976 113.784 35.38 L110.913 25.644 C103.509 17.368 92.916 12.665 81.818 12.717 Z M81.818 22.763 L81.766 22.814 C88.581 22.814 95.13 25.165 100.371 29.517 C100.157 29.62 99.738 29.885 99.431 30.039 L68.608 47.789 C67.035 48.678 66.094 50.354 66.094 52.183 L66.094 93.847 L52.833 86.204 L52.833 51.764 C52.825 35.767 65.795 22.788 81.818 22.763 Z"/></defs>
+  <g class="knot">
+    <use xlink:href="#strand" transform="rotate(0 90 90)"/>
+    <use xlink:href="#strand" transform="rotate(60 90 90)"/>
+    <use xlink:href="#strand" transform="rotate(120 90 90)"/>
+    <use xlink:href="#strand" transform="rotate(180 90 90)"/>
+    <use xlink:href="#strand" transform="rotate(240 90 90)"/>
+    <use xlink:href="#strand" transform="rotate(300 90 90)"/>
+  </g>
+</svg>

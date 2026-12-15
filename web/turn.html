@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <title>Antidex · 对话详情</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/turn.css">
+  <script defer src="/format.js"></script>
+  <script defer src="/markdown.js"></script>
+  <script defer src="/call-detail.js"></script>
+  <script defer src="/turn.js"></script>
+</head>
+<body>
+  <header class="turn-head">
+    <span class="record-icon" aria-hidden="true"></span>
+    <div class="turn-caption">
+      <h1 id="turn-title">对话详情</h1>
+      <p id="turn-stamp"></p>
+    </div>
+    <div class="view-switch" role="tablist" aria-label="本轮详情">
+      <button id="overview-tab" role="tab" aria-controls="turn-summary" aria-selected="true">本轮概览</button>
+      <button id="calls-tab" role="tab" aria-controls="turn-calls" aria-selected="false" tabindex="-1">模型调用 <span id="turn-count"></span></button>
+    </div>
+    <button class="icon-button" id="turn-refresh" aria-label="刷新本轮" title="刷新本轮" disabled>
+      <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M16.5 7.1a6.1 6.1 0 1 0 0 5.9M16.5 3.7v3.9h-3.9"/></svg>
+    </button>
+  </header>
+  <p id="turn-status" role="status">正在读取本轮记录…</p>
+  <div id="turn-scope" hidden></div>
+  <main id="turn-summary" role="tabpanel" aria-labelledby="overview-tab" tabindex="0" hidden>
+    <div class="summary-wrap">
+      <dl id="turn-metrics"></dl>
+      <p class="call-note" id="turn-coverage" hidden></p>
+      <div id="transcript" aria-live="polite"></div>
+    </div>
+  </main>
+  <section id="turn-calls" role="tabpanel" aria-labelledby="calls-tab" hidden>
+    <div id="turn-list" role="group" aria-label="按时间排列的模型调用"></div>
+    <section id="call-dialog" aria-label="单次调用详情">
+      <div class="call-heading">
+        <div class="column"><h2 id="call-model"></h2><p id="call-stamp"></p></div>
+        <span id="call-index"></span>
+      </div>
+      <div class="call-tabs" role="tablist" aria-label="调用详情">
+        <button role="tab" id="usage-tab" aria-controls="call-usage">用量与费用</button>
+        <button role="tab" id="context-tab" aria-controls="call-context">上下文</button>
+        <button role="tab" id="answer-tab" aria-controls="call-answer">回答原文</button>
+      </div>
+      <section id="call-usage" role="tabpanel" tabindex="0" aria-labelledby="usage-tab"></section>
+      <section id="call-context" role="tabpanel" tabindex="0" aria-labelledby="context-tab" hidden></section>
+      <section id="call-answer" role="tabpanel" tabindex="0" aria-labelledby="answer-tab" hidden></section>
+    </section>
+  </section>
+</body>
+</html>

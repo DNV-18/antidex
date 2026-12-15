@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="180" height="180" viewBox="0 0 180 180" role="img" aria-labelledby="title">
+  <title id="title">Antidex</title>
+  <defs>
+    <path id="outline" d="M44.61 39.67 C49.85 23.60 64.89 12.72 81.82 12.72 92.92 12.66 103.51 17.37 110.89 25.53 C127.43 22.03 144.37 29.61 152.84 44.27 158.43 53.86 159.66 65.38 156.28 75.85 C167.58 88.43 169.48 106.89 161.02 121.56 155.52 131.19 146.15 138.02 135.39 140.32 C130.15 156.40 115.11 167.28 98.18 167.28 87.08 167.34 76.49 162.63 69.11 154.47 C52.57 157.97 35.63 150.39 27.16 135.73 21.57 126.14 20.34 114.62 23.72 104.15 C12.42 91.57 10.52 73.11 18.98 58.44 24.48 48.81 33.85 41.98 44.61 39.68 Z"/>
+    <path id="spark" d="M164.93 86.68c-13.56-5.84-25.42-13.84-35.6-24.01-10.17-10.17-18.18-22.04-24.01-35.6-2.23-5.19-4.04-10.54-5.42-16.02C99.45 9.26 97.85 8 96 8s-3.45 1.26-3.9 3.05c-1.38 5.48-3.18 10.81-5.42 16.02-5.84 13.56-13.84 25.43-24.01 35.6-10.17 10.16-22.04 18.17-35.6 24.01-5.19 2.23-10.54 4.04-16.02 5.42C9.26 92.55 8 94.15 8 96s1.26 3.45 3.05 3.9c5.48 1.38 10.81 3.18 16.02 5.42 13.56 5.84 25.42 13.84 35.6 24.01 10.17 10.17 18.18 22.04 24.01 35.6 2.24 5.2 4.04 10.54 5.42 16.02A4.03 4.03 0 0 0 96 184c1.85 0 3.45-1.26 3.9-3.05 1.38-5.48 3.18-10.81 5.42-16.02 5.84-13.56 13.84-25.42 24.01-35.6 10.17-10.17 22.04-18.18 35.6-24.01 5.2-2.24 10.54-4.04 16.02-5.42A4.03 4.03 0 0 0 184 96c0-1.85-1.26-3.45-3.05-3.9-5.48-1.38-10.81-3.18-16.02-5.42"/>
+    <linearGradient id="ink" x2=".18" y2="1">
+      <stop stop-color="#626575"/><stop offset="1" stop-color="#272833"/>
+    </linearGradient>
+    <radialGradient id="green" cx=".38" cy=".98" r=".58">
+      <stop stop-color="#00B95C"/><stop offset=".46" stop-color="#32BF61"/><stop offset="1" stop-color="#00B95C" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="yellow" cx="0" cy=".51" r=".50">
+      <stop stop-color="#FFD019"/><stop offset=".30" stop-color="#FBBB20"/><stop offset="1" stop-color="#FBBB20" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="red" cx=".47" cy=".02" r=".46">
+      <stop stop-color="#FB413C"/><stop offset=".40" stop-color="#F84B49"/><stop offset="1" stop-color="#FA4B45" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g fill="none" stroke-linejoin="round">
+    <use xlink:href="#outline" stroke="#c5c6cd" stroke-width="11.5"/>
+    <use xlink:href="#outline" fill="#383a48" stroke="url(#ink)" stroke-width="8"/>
+  </g>
+  <g transform="translate(90 90) scale(.68) translate(-96 -96)">
+    <use xlink:href="#spark" fill="#3186ff"/>
+    <use xlink:href="#spark" fill="url(#green)"/>
+    <use xlink:href="#spark" fill="url(#yellow)"/>
+    <use xlink:href="#spark" fill="url(#red)"/>
+  </g>
+</svg>
