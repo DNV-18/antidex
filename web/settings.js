@@ -478,6 +478,10 @@ function renderUpdate({current, latest, available, checking, error, checkedAt}) 
 window.addEventListener("antidex-native", ({detail}) => {
   if (!detail) return;
   if (native && detail.update?.current) renderUpdate(detail.update);
+  if (native && typeof detail.setup_notice === "string") {
+    byId("runtime-setup").hidden = false;
+    byId("setup-note").textContent = detail.setup_notice || "查看 Python、zstd、命令行工具和本机会话。";
+  }
   if (detail.error) showError(detail.error);
   if (!detail.login_status) return;
   clearTimeout(loginTimer);
@@ -543,6 +547,7 @@ byId("refresh-rate").addEventListener("click", () => save({}, true));
 byId("reset-rate").addEventListener("click", () => { if (catalog) save({usd_cny:catalog.default_usd_cny}); });
 byId("login").addEventListener("change", event => requestLogin(event.target.checked));
 byId("approve-login").addEventListener("click", () => sendNative("openLoginSettings"));
+byId("show-setup").addEventListener("click", () => sendNative("showSetup"));
 byId("check-updates").addEventListener("click", () => {
   if (!sendNative("checkUpdates")) showError("无法检查更新，请重新打开设置。");
 });

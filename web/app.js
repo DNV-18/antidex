@@ -487,6 +487,11 @@
     const release = $("app-release");
     release.hidden = !detail?.update?.available;
     if (!release.hidden) release.firstElementChild.textContent = "Antidex " + detail.update.latest + " 可用";
+    const setup = $("setup-notice");
+    const notice = detail?.setup_notice || "";
+    setup.hidden = !notice;
+    setup.title = notice;
+    setup.setAttribute("aria-label", notice ? "检查环境，" + notice : "检查环境");
     const key = typeof detail?.reset_key === "string" ? detail.reset_key : "";
     if (resetKey !== key) cancelResetPreview();
     resetKey = key;
@@ -906,6 +911,7 @@
   });
   $("dismiss").addEventListener("click",()=>send("close"));
   $("app-release").addEventListener("click",()=>send("openRelease"));
+  $("setup-notice").addEventListener("click",()=>send("showSetup"));
   $("quit").addEventListener("click",()=>send("quit"));
   reload.addEventListener("click",syncPanel);
   media.addEventListener("change",applyTheme);

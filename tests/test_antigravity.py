@@ -247,6 +247,90 @@ class TranscriptTests(unittest.TestCase):
 
 
 class QuotaTests(unittest.TestCase):
+    def test_failed_desktop_refresh_is_throttled_but_manual_retry_is_immediate(self):
+        hub = Path("hub_12345.json")
+        poller, sink, wake = ag._QuotaPoller(), Sink(), threading.Event()
+        sink.set("agy_quota_check", {"at": 100, "binary": None, "hub": hub.name, "ok": True, "detail": "可用"})
+        with patch.object(ag, "_desktop_hub", return_value=hub), patch.object(ag, "_agy_binary", return_value=None), \
+                patch.object(ag, "_desktop_rows", return_value=[]) as desktop, patch.object(ag.time, "time", return_value=120):
+            poller.poll(sink, force=True, wake=wake)
+            self.assertTrue(wake.wait(2))
+            failed = poller.poll(sink)
+            self.assertFalse(failed[0])
+            self.assertEqual(poller.poll(sink), failed)
+            self.assertIsNone(poller.pending)
+            self.assertEqual(poller.success_at, 100)
+            desktop.assert_called_once_with(hub, True)
+            wake.clear()
+            poller.poll(sink, force=True, wake=wake)
+            self.assertTrue(wake.wait(2))
+            self.assertEqual(desktop.call_count, 2)
+
+    def test_desktop_matches_cli_windows_without_invoking_cli(self):
+        group = {"displayName": "Gemini Models", "buckets": [
+            {"bucketId": "gemini-weekly", "displayName": "Weekly Limit Remaining",
+             "window": "weekly", "remainingFraction": 0.9116017, "resetTime": LATER},
+            {"bucketId": "gemini-5h", "displayName": "Five Hour Limit Remaining",
+             "window": "5h", "remainingFraction": 0}]}
+        with tempfile.TemporaryDirectory() as folder, patch.object(Path, "home", return_value=Path(folder)):
+            hub = Path(folder) / ".gemini/antigravity/daemon/hub_12345.json"
+            hub.parent.mkdir(parents=True)
+            hub.write_text(json.dumps(dict(pid=123, httpPort=12345, csrfToken="private")))
+            hub.chmod(0o600)
+            with patch.object(ag, "_agy_binary", return_value=None), patch.object(ag, "_run_agy") as cli, \
+                    patch.object(ag, "_hub_listening", return_value=True), patch.object(ag, "HTTPConnection") as http:
+                reply = http.return_value.getresponse.return_value
+                reply.status = 200
+                reply.read.return_value = json.dumps({"response": {"groups": [group]}}).encode()
+                poller, sink, wake = ag._QuotaPoller(), Sink(), threading.Event()
+                poller.poll(sink, wake=wake)
+                self.assertTrue(wake.wait(2))
+                self.assertTrue(poller.poll(sink)[0])
+                self.assertTrue(poller.poll(sink)[0])
+                http.assert_called_once_with("127.0.0.1", 12345, timeout=4)
+                self.assertTrue(http.return_value.request.call_args.args[1].endswith("/RetrieveUserQuotaSummary"))
+                cli.assert_not_called()
+                self.assertNotIn("private", str(sink.state))
+                week = sink.quotas["quota/Gemini Models/gemini-weekly"]
+                self.assertEqual((week["remaining_percent"], week["window_minutes"], week["reset_at"]),
+                                 (91.1601722240448, 10080, ag._timestamp(LATER)))
+                short = sink.quotas["quota/Gemini Models/gemini-5h"]
+                self.assertEqual((short["remaining_percent"], short["window_minutes"], short["reset_at"]),
+                                 (0, 300, None))
+                wake.clear()
+                poller.poll(sink, force=True, wake=wake)
+                self.assertTrue(wake.wait(2))
+                self.assertTrue(poller.poll(sink)[0])
+                self.assertTrue(json.loads(http.return_value.request.call_args.args[2])["forceRefresh"])
+                hub.unlink()
+                self.assertFalse(poller.poll(sink)[0])
+
+    def test_stale_or_shared_registration_never_receives_local_handshake(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(ag, "HTTPConnection") as http, \
+                patch.object(ag, "_hub_listening", return_value=False) as listening:
+            hub = Path(folder) / "hub_12345.json"
+            hub.write_text(json.dumps(dict(pid=123, httpPort=12345, csrfToken="private")))
+            hub.chmod(0o644)
+            self.assertFalse(ag._desktop_rows(hub, False))
+            listening.assert_not_called()
+            hub.chmod(0o600)
+            self.assertFalse(ag._desktop_rows(hub, False))
+            listening.assert_called_once_with(123, 12345)
+            http.assert_not_called()
+
+    def test_unavailable_desktop_falls_back_to_compatible_cli(self):
+        payload = {"command": {"data": {"groups": [{"name": "Gemini", "buckets": [
+            {"id": "g-5h", "window": "5h", "remaining_fraction": 1}]}]}}}
+        with patch.object(ag, "_desktop_hub", return_value=Path("hub_12345.json")), \
+                patch.object(ag, "_agy_binary", return_value="/test/agy"), \
+                patch.object(ag, "_run_agy", side_effect=[b"1.5.22", json.dumps(payload).encode()]) as cli:
+            poller, sink, wake = ag._QuotaPoller(), Sink(), threading.Event()
+            poller.poll(sink, wake=wake)
+            self.assertTrue(wake.wait(2))
+            self.assertTrue(poller.poll(sink)[0])
+            self.assertEqual(cli.call_count, 2)
+            self.assertEqual(sink.quotas["quota/Gemini/g-5h"]["remaining_percent"], 100)
+
     def test_grouped_remaining_and_amount_only_with_throttle(self):
         payload = {"command": {"data": {"groups": [{"name": "Gemini", "buckets": [
             {"id": "g-5h", "window": "5h", "name": "5 Hour Remaining",
@@ -267,7 +351,7 @@ class QuotaTests(unittest.TestCase):
                 original(executable, results)
             finished.set()
 
-        with patch.object(ag, "_agy_binary", return_value="/test/agy"), patch.object(
+        with patch.object(ag, "_desktop_hub", return_value=None), patch.object(ag, "_agy_binary", return_value="/test/agy"), patch.object(
             ag, "_run_agy", side_effect=[b"agy v1.5.23\n", json.dumps(payload).encode()]
         ) as cli, patch.object(ag, "_fetch_quota", side_effect=delayed):
             self.assertFalse(poller.poll(sink)[0])

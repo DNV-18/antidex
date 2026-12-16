@@ -22,11 +22,11 @@
 | Codex 额度与用量 | 在本机使用 Codex 生成会话日志。额度来自日志中的额度记录。 |
 | Codex 压缩历史 | 读取 `.zst` 日志需要 Python 的 `compression.zstd` 模块或 `zstd` 命令。缺少解压支持时，可用 Homebrew 运行 `brew install zstd`，Antidex 会自动重试。 |
 | Antigravity 本地用量 | 在本机使用 Antigravity 桌面版、IDE 或 CLI 生成会话日志。 |
-| Antigravity 账户额度 | 安装并登录 [Antigravity CLI](https://antigravity.google/cli)（`agy` 1.5.22 或更高版本）。仅安装桌面版不够。可用 `agy --version` 检查版本，再用 `agy usage --json` 验证额度读取。 |
+| Antigravity 账户额度 | 打开并登录 Antigravity 桌面版即可，无需另装 CLI。桌面端额度接口不可用时，自动尝试已登录的 [Antigravity CLI](https://antigravity.google/cli)（`agy` 1.5.22 或更高版本）。 |
 
 ## 安装
 
-打开下载的 DMG，将 Antidex 拖入「应用程序」。启动后，点击菜单栏图标即可查看用量。
+打开 DMG，将 Antidex 拖入「应用程序」。首次启动会自动检查运行环境，可按需安装缺失的工具。之后可右键点击菜单栏图标，选择「运行环境」重新检查。
 
 当前版本采用 Ad Hoc 签名，未经 Apple 公证。若 macOS 阻止首次打开，请先确认下载来源可信，再前往「系统设置 → 隐私与安全性」选择「仍要打开」。
 
@@ -35,5 +35,7 @@
 ## 数据与隐私
 
 Antidex 从本机日志统计用量，对话正文仅在查看详情时读取，不写入用量数据库。账户额度可能反映其他设备的消耗，会话和 Token 统计仅覆盖本机。
+
+Antigravity 额度优先通过桌面版的本机接口读取，每 5 分钟检查一次，点「同步」可立即刷新。桌面版和 CLI 都不可用时，只显示上次仍有效的记录。若两端登录了不同账号，备用查询会显示 CLI 账号的额度。
 
 查询账户额度、检查更新和刷新费率或汇率时会访问相应的在线服务。

@@ -7,6 +7,7 @@
 #import "AppUpdates.h"
 #import "QuotaAlerts.h"
 #import "MarkdownRenderer.h"
+#import "RuntimeSetup.h"
 
 static const CGFloat PanelWidth = 408;
 static const CGFloat DefaultPanelHeight = 580;
@@ -40,8 +41,9 @@ static const CGFloat DefaultPanelHeight = 580;
     self.message.alignment = NSTextAlignmentCenter;
     self.message.textColor = NSColor.secondaryLabelColor;
     NSButton *retry = [NSButton buttonWithTitle:@"重试" target:owner action:@selector(connect)];
+    NSButton *setup = [NSButton buttonWithTitle:@"检查环境…" target:owner action:@selector(showSetup:)];
     NSButton *quit = [NSButton buttonWithTitle:@"退出" target:NSApp action:@selector(terminate:)];
-    NSStackView *actions = [NSStackView stackViewWithViews:@[retry, quit]];
+    NSStackView *actions = [NSStackView stackViewWithViews:@[retry, setup, quit]];
     self.placeholder = [NSStackView stackViewWithViews:@[self.message, actions]];
     self.placeholder.orientation = NSUserInterfaceLayoutOrientationVertical;
     self.placeholder.spacing = 14;
@@ -71,6 +73,7 @@ static const CGFloat DefaultPanelHeight = 580;
                               WKScriptMessageHandler, NSPopoverDelegate>
 @property (strong) NSStatusItem *item;
 @property (strong) AppUpdates *updates;
+@property (strong) RuntimeSetup *setup;
 @property BOOL showUpdateResult;
 @property (strong) QuotaAlerts *quotaAlerts;
 @property (strong) NSPopover *popover;
@@ -104,7 +107,7 @@ static const CGFloat DefaultPanelHeight = 580;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     self.retryDelay = 3;
     self.quotaAlerts = [QuotaAlerts new];
-    self.connectionMessage = @"正在连接本地采集服务…";
+    self.connectionMessage = @"正在检查运行环境…";
     NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     config.connectionProxyDictionary = @{};
     self.client = [NSURLSession sessionWithConfiguration:config];
@@ -136,7 +139,10 @@ static const CGFloat DefaultPanelHeight = 580;
     [edit addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
     [main addItemWithTitle:@"编辑" action:nil keyEquivalent:@""].submenu = edit;
     NSApp.mainMenu = main;
-    [self connect];
+    __weak Monitor *owner = self;
+    self.setup = [RuntimeSetup new];
+    self.setup.onChange = ^{ [owner setupChanged]; };
+    [self.setup start];
 
     // GitHub uses the system network settings, separate from the loopback client.
     NSURLSessionConfiguration *github = NSURLSessionConfiguration.ephemeralSessionConfiguration;
@@ -145,7 +151,6 @@ static const CGFloat DefaultPanelHeight = 580;
     github.timeoutIntervalForResource = 20;
     self.updates = [[AppUpdates alloc] initWithVersion:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]
                                               defaults:NSUserDefaults.standardUserDefaults configuration:github];
-    __weak Monitor *owner = self;
     self.updates.onChange = ^{ [owner updateCheckChanged]; };
     [self.updates start];
 }
@@ -195,6 +200,7 @@ static const CGFloat DefaultPanelHeight = 580;
     addCommand(@"立即同步额度", @"sync");
     [menu addItem:NSMenuItem.separatorItem];
     addCommand(@"额度提醒设置…", @"alerts");
+    [menu addItemWithTitle:@"运行环境…" action:@selector(showSetup:) keyEquivalent:@""].target = self;
     [menu addItemWithTitle:@"设置…" action:@selector(openSettings:) keyEquivalent:@","].target = self;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:[@"Antidex " stringByAppendingString:self.updates.current] action:nil keyEquivalent:@""];
@@ -209,6 +215,25 @@ static const CGFloat DefaultPanelHeight = 580;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"退出 Antidex" action:@selector(terminate:) keyEquivalent:@"q"].target = NSApp;
     return menu;
+}
+
+- (void)showSetup:(id)sender {
+    [self closeTurnAndPanel];
+    [self.setup show];
+}
+
+- (void)applicationDidBecomeActive:(NSNotification *)notification {
+    [self.setup refreshAfterInstaller];
+}
+
+- (void)setupChanged {
+    if (self.quitting) return;
+    if (!self.address && !self.connecting) {
+        if (self.setup.pythonPath) [self connect];
+        else self.connectionMessage = @"未找到可用的 Python 3.9 或更高版本。请点「检查环境」安装。";
+    }
+    [self sendNativeStateTo:self.settings.web error:nil];
+    [self sendNativeStateTo:self.panel.web error:nil];
 }
 
 - (void)openRelease:(id)sender {
@@ -481,7 +506,8 @@ static const CGFloat DefaultPanelHeight = 580;
 }
 
 - (void)closeActive:(id)sender {
-    if (self.settingsWindow.isKeyWindow) [self.settingsWindow performClose:nil];
+    if (self.setup.window.isKeyWindow) [self.setup.window performClose:nil];
+    else if (self.settingsWindow.isKeyWindow) [self.settingsWindow performClose:nil];
     else if (self.turnWindow) [self.turnWindow performClose:nil];
     else if (self.popover.shown) [self.popover performClose:nil];
     else [self.settingsWindow performClose:nil];
@@ -567,6 +593,10 @@ static const CGFloat DefaultPanelHeight = 580;
 
 - (void)connect {
     if (self.connecting || self.quitting) return;
+    if (!self.setup.pythonPath && !self.child.running) {
+        if (!self.setup.busy) [self.setup refresh];
+        return;
+    }
     self.connecting = YES;
     [self.retry invalidate];
     [self findService:^(NSURL *found) {
@@ -583,10 +613,7 @@ static const CGFloat DefaultPanelHeight = 580;
 }
 
 - (NSString *)startChild {
-    NSString *python = nil;
-    for (NSString *path in @[@"/opt/homebrew/bin/python3", @"/usr/local/bin/python3", @"/usr/bin/python3"]) {
-        if ([NSFileManager.defaultManager isExecutableFileAtPath:path]) { python = path; break; }
-    }
+    NSString *python = self.setup.pythonPath;
     NSURL *root = NSBundle.mainBundle.resourceURL;
     NSString *script = [root URLByAppendingPathComponent:@"antidex.py"].path;
     if (!python || ![NSFileManager.defaultManager fileExistsAtPath:script]) return @"请检查 Python 3 和应用资源";
@@ -594,13 +621,12 @@ static const CGFloat DefaultPanelHeight = 580;
     task.executableURL = [NSURL fileURLWithPath:python];
     task.arguments = @[@"-B", script, @"serve", @"--port", @"0"];
     task.currentDirectoryURL = root;
-    NSMutableDictionary *env = NSProcessInfo.processInfo.environment.mutableCopy;
+    NSMutableDictionary *env = RuntimeSetup.serviceEnvironment;
     env[@"ANTIDEX_PARENT_PID"] = @(NSProcessInfo.processInfo.processIdentifier).stringValue;
     self.resetKey = NSUUID.UUID.UUIDString;
     env[@"ANTIDEX_RESET_KEY"] = self.resetKey;
     self.detailKey = NSUUID.UUID.UUIDString;
     env[@"ANTIDEX_DETAIL_KEY"] = self.detailKey;
-    env[@"PATH"] = [@"/opt/homebrew/bin:/usr/local/bin:" stringByAppendingString:env[@"PATH"] ?: @"/usr/bin:/bin"];
     task.environment = env;
     task.standardInput = NSFileHandle.fileHandleWithNullDevice;
     task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
@@ -786,7 +812,10 @@ static const CGFloat DefaultPanelHeight = 580;
         default: break;
     }
     NSMutableDictionary *state = [@{@"login_enabled": @(code == SMAppServiceStatusEnabled), @"login_status": status} mutableCopy];
-    if (web == self.settings.web || web == self.panel.web) state[@"update"] = self.updates.state;
+    if (web == self.settings.web || web == self.panel.web) {
+        state[@"update"] = self.updates.state;
+        state[@"setup_notice"] = self.setup.notice ?: @"";
+    }
     // Only the menu panel and its own collector share this per-launch capability.
     if (web == self.panel.web && self.child.running && self.resetKey) state[@"reset_key"] = self.resetKey;
     if (web == self.turn.web && self.selectedTurn) {
@@ -899,6 +928,7 @@ static const CGFloat DefaultPanelHeight = 580;
             self.popover.contentSize = NSMakeSize(PanelWidth, [self panelHeight:height]);
         }
     } else if ([action isEqual:@"nativeState"]) [self sendNativeStateTo:web error:nil];
+    else if ([action isEqual:@"showSetup"] && (web == self.settings.web || (web == self.panel.web && self.panelVisible))) [self showSetup:nil];
     else if ([action isEqual:@"checkUpdates"] && web == self.settings.web) [self.updates check];
     else if ([action isEqual:@"openRelease"] && (web == self.settings.web || web == self.panel.web)) [self openRelease:nil];
     else if ([action isEqual:@"login"] && web == self.settings.web && [body[@"enabled"] isKindOfClass:NSNumber.class]) {

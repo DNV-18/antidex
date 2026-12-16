@@ -378,19 +378,25 @@ def _digest(parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
+def _zstd_support():
+    """Select the same decompressor for the setup check and the log reader."""
+    try:
+        from compression import zstd
+    except (ImportError, OSError):
+        binary = shutil.which("zstd") or next((p for p in ("/opt/homebrew/bin/zstd", "/usr/local/bin/zstd")
+                                               if os.path.isfile(p) and os.access(p, os.X_OK)), None)
+        return None, binary
+    return zstd, None
+
+
 class _ArchiveStream:
     """Keep a partially read archive alive across polls, with bounded restart seeks."""
     def __init__(self, path):
         self.path = path
         self.offset = 0
         self.process = None
-        try:
-            from compression import zstd
-        except ImportError:
-            binary = shutil.which("zstd")
-            if not binary:
-                binary = next((p for p in ("/opt/homebrew/bin/zstd", "/usr/local/bin/zstd")
-                               if os.access(p, os.X_OK)), None)
+        zstd, binary = _zstd_support()
+        if zstd is None:
             if not binary:
                 raise OSError("zstd unavailable")
             self.process = subprocess.Popen([binary, "-dqc", "--", str(path)], stdout=subprocess.PIPE,

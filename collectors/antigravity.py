@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import datetime
 import hashlib
+from http.client import HTTPConnection, HTTPException
 import json
 import math
 import os
@@ -10,6 +11,8 @@ import queue
 import re
 import shutil
 import sqlite3
+import stat
+import struct
 import subprocess
 import threading
 import time
@@ -280,6 +283,55 @@ def _agy_binary():
     return None
 
 
+def _desktop_hub():
+    """Use only the desktop app's own local service registration."""
+    for root in _roots():
+        if root.name != "antigravity":
+            continue
+        try:
+            return max((root / "daemon").glob("hub_*.json"), key=lambda p: p.lstat().st_mtime, default=None)
+        except OSError:
+            return None
+
+
+def _hub_listening(pid, port):
+    # A stale registration may point at a port since reused by a different app.
+    info = subprocess.run(
+        ["/usr/sbin/lsof", "-nP", "-a", "-p", str(pid), "-iTCP:" + str(port), "-sTCP:LISTEN", "-Fcn"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=2, check=True,
+    ).stdout.splitlines()
+    return b"clanguage_server" in info and f"n127.0.0.1:{port}".encode() in info
+
+
+def _desktop_rows(hub, force):
+    """Read quota groups only. The local handshake stays in this worker."""
+    try:
+        st = hub.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077 or st.st_size > 8192:
+            return []
+        config = json.loads(hub.read_bytes())
+        pid, port, token = config["pid"], config["httpPort"], config["csrfToken"]
+        if (type(pid) is not int or pid <= 0 or type(port) is not int or not 0 < port < 65536
+                or hub.name != f"hub_{port}.json" or not isinstance(token, str) or not token
+                or not _hub_listening(pid, port)):
+            return []
+        # Direct loopback only, no proxy or redirects.
+        with closing(HTTPConnection("127.0.0.1", port, timeout=4)) as client:
+            client.request("POST", "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary",
+                           b'{"forceRefresh":true}' if force else b"{}",
+                           {"Content-Type": "application/json", "Connect-Protocol-Version": "1",
+                            "X-Codeium-Csrf-Token": token})
+            reply = client.getresponse()
+            if reply.status != 200:
+                return []
+            body = reply.read(262145)
+            if len(body) > 262144:
+                return []
+        return list(_quota_rows(json.loads(body), time.time()))
+    except (OSError, HTTPException, subprocess.SubprocessError, ValueError, KeyError, TypeError, RecursionError):
+        return []
+
+
 def _number(value):
     if type(value) is int and 0 <= value < 2**63:
         return value
@@ -289,34 +341,41 @@ def _number(value):
 
 
 def _quota_rows(payload, now):
-    """Antigravity CLI v1.5.22+ wraps the quota report in command.data."""
+    """Keep the same history keys for desktop Connect JSON and CLI command.data."""
     if not isinstance(payload, dict):
         return
     command = payload.get("command")
-    data = command.get("data") if isinstance(command, dict) else None
+    data = command.get("data") if isinstance(command, dict) else payload.get("response")
     if not isinstance(data, dict) or not isinstance(data.get("groups"), list):
         return
     for group in data["groups"]:
         if not isinstance(group, dict) or not isinstance(group.get("buckets"), list):
             continue
-        group_name = group.get("name") or group.get("label") or group.get("id")
+        group_name = group.get("displayName") or group.get("name") or group.get("label") or group.get("id")
         for bucket in group["buckets"]:
             if not isinstance(bucket, dict) or bucket.get("disabled") is True:
                 continue
-            name = bucket.get("name") or bucket.get("window") or bucket.get("id")
-            ident = bucket.get("id") or name
+            name = bucket.get("displayName") or bucket.get("name") or bucket.get("window") or bucket.get("id")
+            ident = bucket.get("bucketId") or bucket.get("id") or name
             if not isinstance(ident, str) or not isinstance(name, str):
                 continue
-            fraction = _number(bucket.get("remaining_fraction"))
+            fraction = _number(bucket.get("remainingFraction", bucket.get("remaining_fraction")))
+            if "remainingFraction" in bucket and fraction is not None and fraction <= 1:
+                # Connect prints the shortest float32 decimal. Restore CLI precision so
+                # switching sources doesn't create an artificial drop in the forecast.
+                fraction = struct.unpack("f", struct.pack("f", fraction))[0]
             percent = fraction * 100 if fraction is not None and fraction <= 1 else None
-            amount = _number(bucket.get("remaining_amount"))
+            amount = bucket.get("remainingAmount", bucket.get("remaining_amount"))
+            if isinstance(amount, str) and re.fullmatch(r"[0-9]{1,19}", amount):
+                amount = int(amount)  # Connect JSON represents int64 as a decimal string.
+            amount = _number(amount)
             if percent is None and amount is None:
                 continue
             label = f"{group_name} · {name}" if group_name else name
             yield {"id": f"quota/{group.get('id') or group_name or ''}/{ident}",
                    "label": label, "remaining_percent": percent, "remaining_amount": amount,
                    "unit": bucket.get("unit") if isinstance(bucket.get("unit"), str) else None,
-                   "ts": now, "reset_at": _timestamp(bucket.get("reset_time")),
+                   "ts": now, "reset_at": _timestamp(bucket.get("resetTime", bucket.get("reset_time"))),
                    "window_minutes": WINDOW_MINUTES.get(str(bucket.get("window")))}
 
 
@@ -346,9 +405,10 @@ def _fetch_quota(executable, results):
 
 
 class _QuotaPoller:
-    """Keep a slow CLI lookup off the transcript collector and SQLite thread."""
+    """Keep both quota lookups off the transcript collector and SQLite thread."""
     def __init__(self):
         self.pending = None
+        self.pending_hub = None
         self.discard = False
 
     def pause(self):
@@ -357,6 +417,8 @@ class _QuotaPoller:
         self.discard = self.pending is not None
 
     def poll(self, sink, *, force=False, wake=None):
+        hub = _desktop_hub()
+        hub_name = hub.name if hub else None
         executable = _agy_binary()
         old = sink.get("agy_quota_check", {})
         self.success_at = old.get("success_at", old.get("at") if old.get("ok") else None)
@@ -364,28 +426,35 @@ class _QuotaPoller:
             try:
                 binary, rows, detail = self.pending.get_nowait()
             except queue.Empty:
-                return bool(old.get("ok")), "正在查询 agy 账号额度"
+                return bool(old.get("ok")), "正在查询 Antigravity 账号额度"
             self.pending = None
-            if executable == binary and not self.discard:
+            if executable == binary and hub == self.pending_hub and not self.discard:
                 for row in rows:
                     sink.quota(row)
                 ok = bool(rows)
                 now = time.time()
                 if ok:
                     self.success_at = now
-                sink.set("agy_quota_check", {"at": now, "binary": binary, "success_at": self.success_at,
-                                             "ok": ok, "detail": detail})
+                sink.set("agy_quota_check", {"at": now, "binary": binary, "hub": hub_name,
+                                             "success_at": self.success_at, "ok": ok, "detail": detail})
                 return ok, detail
             self.discard = False
-        if not executable:
-            return False, "额度需安装并登录 agy CLI 1.5.22 或更高版本"
-        if not force and old.get("binary") == executable and 0 <= time.time() - old["at"] < QUOTA_INTERVAL:
+        if not hub and not executable:
+            return False, "请打开并登录 Antigravity 桌面版，或使用 agy CLI 1.5.22 及以上版本"
+        if (not force and old.get("binary") == executable and old.get("hub") == hub_name
+                and 0 <= time.time() - old["at"] < QUOTA_INTERVAL):
             return old["ok"], old["detail"]
         results = queue.Queue(maxsize=1)
 
         def query():
             try:
-                _fetch_quota(executable, results)
+                rows = _desktop_rows(hub, force) if hub else []
+                if rows:
+                    results.put((executable, rows, "已通过 Antigravity 桌面版读取额度，每 5 分钟刷新"))
+                elif executable:
+                    _fetch_quota(executable, results)
+                else:
+                    results.put((None, [], "桌面版额度读取失败，请确认已登录 Antigravity 后点「同步」"))
             except Exception:
                 # A malformed reply must not leave all later syncs waiting forever.
                 results.put_nowait((executable, [], "额度查询异常，请重试"))
@@ -395,8 +464,8 @@ class _QuotaPoller:
                     wake.set()
 
         threading.Thread(target=query, name="Antidex-agy-quota", daemon=True).start()
-        self.pending = results
-        return bool(old.get("ok")), "正在查询 agy 账号额度"
+        self.pending, self.pending_hub = results, hub
+        return bool(old.get("ok")), "正在查询 Antigravity 账号额度"
 
 
 _QUOTA = _QuotaPoller()
