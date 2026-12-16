@@ -1,6 +1,7 @@
 #import "AppUpdates.h"
 
 static NSString *const CacheKey = @"AntidexReleaseCheck";
+static NSString *const ReleasePrefix = @"https://github.com/DNV-18/antidex/releases/tag/v";
 static const NSTimeInterval CheckInterval = 24 * 60 * 60;
 
 static BOOL validVersion(NSString *version) {
@@ -8,13 +9,9 @@ static BOOL validVersion(NSString *version) {
         [version rangeOfString:@"\\A[0-9]+\\.[0-9]+\\.[0-9]+\\z" options:NSRegularExpressionSearch].location == 0;
 }
 
-static NSString *releaseVersion(NSData *body) {
-    id release = body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
-    if (![release isKindOfClass:NSDictionary.class] || ![release[@"draft"] isEqual:@NO] ||
-        ![release[@"prerelease"] isEqual:@NO]) return nil;
-    NSString *tag = release[@"tag_name"];
-    if (![tag isKindOfClass:NSString.class] || ![tag hasPrefix:@"v"]) return nil;
-    NSString *version = [tag substringFromIndex:1];
+static NSString *releaseVersion(NSURL *url) {
+    if (![url.absoluteString hasPrefix:ReleasePrefix]) return nil;
+    NSString *version = [url.absoluteString substringFromIndex:ReleasePrefix.length];
     return validVersion(version) ? version : nil;
 }
 
@@ -46,8 +43,7 @@ static NSString *releaseVersion(NSData *body) {
 
 - (NSURL *)releaseURL {
     if (!self.latest.length || [self.latest compare:self.current options:NSNumericSearch] != NSOrderedDescending) return nil;
-    // Never open an arbitrary URL from the API response or the web view.
-    return [NSURL URLWithString:[@"https://github.com/DNV-18/antidex/releases/tag/v" stringByAppendingString:self.latest]];
+    return [NSURL URLWithString:[ReleasePrefix stringByAppendingString:self.latest]];
 }
 
 - (NSDictionary *)state {
@@ -71,15 +67,15 @@ static NSString *releaseVersion(NSData *body) {
 - (void)check {
     if (self.request) return;
     [self.timer invalidate];
-    NSURL *url = [NSURL URLWithString:@"https://api.github.com/repos/DNV-18/antidex/releases/latest"];
+    NSURL *url = [NSURL URLWithString:@"https://github.com/DNV-18/antidex/releases/latest"];
     NSMutableURLRequest *query = [NSMutableURLRequest requestWithURL:url
         cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:12];
     [query setValue:@"Antidex" forHTTPHeaderField:@"User-Agent"];
-    [query setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+    query.HTTPMethod = @"HEAD";
     __weak AppUpdates *owner = self;
-    self.request = [self.session dataTaskWithRequest:query completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
+    self.request = [self.session dataTaskWithRequest:query completionHandler:^(NSData * __unused body, NSURLResponse *response, NSError *error) {
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-        NSString *version = !error && status == 200 ? releaseVersion(body) : nil;
+        NSString *version = !error && status == 200 ? releaseVersion(response.URL) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             [owner finishCheck:version status:status];
         });

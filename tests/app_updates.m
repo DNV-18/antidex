@@ -3,7 +3,7 @@
 #include <assert.h>
 
 static NSInteger requests, status = 200;
-static NSDictionary *release;
+static NSString *destination;
 
 @interface StubGitHub : NSURLProtocol
 @end
@@ -12,12 +12,12 @@ static NSDictionary *release;
 + (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request { return request; }
 - (void)startLoading {
     requests++;
-    assert([self.request.URL.absoluteString isEqual:@"https://api.github.com/repos/DNV-18/antidex/releases/latest"]);
+    assert([self.request.URL.absoluteString isEqual:@"https://github.com/DNV-18/antidex/releases/latest"]);
+    assert([self.request.HTTPMethod isEqual:@"HEAD"]);
     assert(!self.request.HTTPBody && ![self.request valueForHTTPHeaderField:@"Authorization"]);
-    NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:self.request.URL
+    NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:[NSURL URLWithString:destination]
         statusCode:status HTTPVersion:@"HTTP/1.1" headerFields:nil];
     [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
-    [self.client URLProtocol:self didLoadData:[NSJSONSerialization dataWithJSONObject:release options:0 error:nil]];
     [self.client URLProtocolDidFinishLoading:self];
 }
 - (void)stopLoading {}
@@ -37,7 +37,7 @@ int main(void) {
         NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
         config.protocolClasses = @[StubGitHub.class];
         AppUpdates *updates = [[AppUpdates alloc] initWithVersion:@"1.9.0" defaults:defaults configuration:config];
-        release = @{@"tag_name":@"v1.9.0", @"draft":@NO, @"prerelease":@NO};
+        destination = @"https://github.com/DNV-18/antidex/releases/tag/v1.9.0";
         [updates start];
         [updates check];
         waitForCheck(updates);
@@ -47,7 +47,7 @@ int main(void) {
         updates = [[AppUpdates alloc] initWithVersion:@"1.9.0" defaults:defaults configuration:config];
         [updates start];
         assert(![updates.state[@"checking"] boolValue] && [updates.state[@"checkedAt"] doubleValue] > 0);
-        release = @{@"tag_name":@"v1.10.0", @"draft":@NO, @"prerelease":@NO, @"html_url":@"https://example.org"};
+        destination = @"https://github.com/DNV-18/antidex/releases/tag/v1.10.0";
         [updates check];
         waitForCheck(updates);
         assert(requests == 2 && [updates.state[@"available"] boolValue]);
@@ -58,11 +58,13 @@ int main(void) {
         waitForCheck(updates);
         assert([updates.state[@"error"] length] && [updates.state[@"checkedAt"] isEqual:checked] && updates.releaseURL);
         status = 200;
-        for (NSDictionary *bad in @[
-            @{@"tag_name":@"v3.0.0", @"draft":@YES, @"prerelease":@NO},
-            @{@"tag_name":@"v3.0.0", @"draft":@NO, @"prerelease":@YES},
-            @{@"tag_name":@"v3.0.0/../other", @"draft":@NO, @"prerelease":@NO}, @{}]) {
-            release = bad;
+        for (NSString *bad in @[
+            @"https://example.org/DNV-18/antidex/releases/tag/v3.0.0",
+            @"https://github.com/other/antidex/releases/tag/v3.0.0",
+            @"https://github.com/DNV-18/antidex/releases/tag/v3.0.0-beta",
+            @"https://github.com/DNV-18/antidex/releases/tag/v3.0.0/other",
+            @"https://github.com/DNV-18/antidex/releases/latest"]) {
+            destination = bad;
             [updates check];
             waitForCheck(updates);
             assert([updates.state[@"error"] length] && [updates.state[@"latest"] isEqual:@"1.10.0"]);
@@ -74,7 +76,7 @@ int main(void) {
         [defaults setObject:cache forKey:@"AntidexReleaseCheck"];
         updates = [[AppUpdates alloc] initWithVersion:@"2.0.0" defaults:defaults configuration:config];
         assert(!updates.releaseURL);
-        release = @{@"tag_name":@"v1.11.0", @"draft":@NO, @"prerelease":@NO};
+        destination = @"https://github.com/DNV-18/antidex/releases/tag/v1.11.0";
         [updates start];
         waitForCheck(updates);
         assert([updates.state[@"latest"] isEqual:@"1.11.0"] && !updates.releaseURL && ![updates.state[@"error"] length]);
