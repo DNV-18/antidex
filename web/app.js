@@ -469,7 +469,15 @@
     const parts = [days && days + " 天", seconds >= 3600 && hours + " 小时", minutes + " 分钟"];
     return "剩余 " + parts.filter(Boolean).join(" ");
   }
-  // Keep the controls across quota redraws. A one-use confirmation stays in memory only.
+  // Keep native controls across quota redraws, even when their state arrives first.
+  const showSkill = element("button","","CUskill");
+  showSkill.id = "show-skill";
+  showSkill.type = "button";
+  showSkill.hidden = true;
+  showSkill.title = "在设置中查看并安装 CUskill";
+  showSkill.addEventListener("click", () => send("showSkill"));
+
+  // A one-use confirmation stays in memory only.
   const resetUse = element("button","reset-use","使用");
   const resetAction = element("div","reset-action");
   let resetKey = "", resetRequest, resetToken, resetExpiry, firstCreditExpiry;
@@ -484,6 +492,7 @@
   resetUse.addEventListener("click",() => requestReset(false));
   window.addEventListener("antidex-native",({detail}) => {
     if (!native) return;
+    showSkill.hidden = detail?.skill?.status !== "missing";
     const release = $("app-release");
     const {available, latest, autoInstall, installing, ready, installError} = detail?.update || {};
     release.hidden = !available && !installing && !ready;
@@ -674,7 +683,10 @@
     const state = element("span","source-state", states[source?.state] || "待更新");
     state.dataset.state = source?.state || "";
     state.title = source?.detail || "";
-    head.append(icon,heading,state); card.append(head);
+    head.append(icon,heading);
+    if (provider === "antigravity") head.append(showSkill);
+    head.append(state);
+    card.append(head);
 
     const fresh = snapshots.map(quotaLabels).sort((a,b) =>
       a.group.localeCompare(b.group,"zh-CN") || (a.window_minutes ?? Infinity)-(b.window_minutes ?? Infinity) || String(a.id).localeCompare(String(b.id)));
@@ -796,7 +808,7 @@
       const cards = Object.keys(names).map(p => quotaCard(p,current.filter(q=>q.provider===p),
         data.sources[p],cutoff,data.reset_credits));
       groups.replaceChildren(...cards);
-      if (resetAction.contains(active)) active.focus({preventScroll:true});
+      if (active === showSkill || resetAction.contains(active)) active.focus({preventScroll:true});
       else if (focusedRow) {
         const row = [...groups.querySelectorAll(".quota-window")].find(el => el.dataset.key === focusedRow.dataset.key);
         const target = row?.querySelector('[data-focus="' + active.dataset.focus + '"]') || row?.querySelector("summary");

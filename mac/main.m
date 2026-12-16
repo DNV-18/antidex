@@ -6,6 +6,7 @@
 #include <signal.h>
 #import "AppUpdates.h"
 #import "UpdateInstaller.h"
+#import "CodexSkill.h"
 #import "QuotaAlerts.h"
 #import "MarkdownRenderer.h"
 #import "RuntimeSetup.h"
@@ -75,6 +76,8 @@ static const CGFloat DefaultPanelHeight = 580;
 @property (strong) NSStatusItem *item;
 @property (strong) AppUpdates *updates;
 @property (strong) UpdateInstaller *installer;
+@property (strong) CodexSkill *skill;
+@property (copy) NSString *skillError;
 @property (strong) RuntimeSetup *setup;
 @property BOOL showUpdateResult;
 @property (strong) QuotaAlerts *quotaAlerts;
@@ -142,6 +145,9 @@ static const CGFloat DefaultPanelHeight = 580;
     [main addItemWithTitle:@"编辑" action:nil keyEquivalent:@""].submenu = edit;
     NSApp.mainMenu = main;
     __weak Monitor *owner = self;
+    NSURL *source = [NSBundle.mainBundle URLForResource:@"SKILL" withExtension:@"md" subdirectory:@"skills/codex-use"];
+    self.skill = [[CodexSkill alloc] initWithHome:NSFileManager.defaultManager.homeDirectoryForCurrentUser
+                                          source:source defaults:NSUserDefaults.standardUserDefaults];
     self.setup = [RuntimeSetup new];
     self.setup.onChange = ^{ [owner setupChanged]; };
     [self.setup start];
@@ -154,7 +160,7 @@ static const CGFloat DefaultPanelHeight = 580;
     self.updates = [[AppUpdates alloc] initWithVersion:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]
                                               defaults:NSUserDefaults.standardUserDefaults configuration:github];
     self.installer = [[UpdateInstaller alloc] initWithUpdates:self.updates defaults:NSUserDefaults.standardUserDefaults];
-    self.installer.onChange = ^{ [owner sendUpdateState]; };
+    self.installer.onChange = ^{ [owner refreshNativeState]; };
     self.installer.canRestart = ^{
         Monitor *app = owner;
         return (BOOL)(app && !app.quitting && !app.waitingForQuitSave && !app.exporting && !app.setup.busy &&
@@ -246,8 +252,7 @@ static const CGFloat DefaultPanelHeight = 580;
         if (self.setup.pythonPath) [self connect];
         else self.connectionMessage = @"未找到可用的 Python 3.9 或更高版本。请点「检查环境」安装。";
     }
-    [self sendNativeStateTo:self.settings.web error:nil];
-    [self sendNativeStateTo:self.panel.web error:nil];
+    [self refreshNativeState];
 }
 
 - (void)openRelease:(id)sender {
@@ -264,7 +269,7 @@ static const CGFloat DefaultPanelHeight = 580;
     [self.updates check];
 }
 
-- (void)sendUpdateState {
+- (void)refreshNativeState {
     if (self.quitting) return;
     [self sendNativeStateTo:self.settings.web error:nil];
     [self sendNativeStateTo:self.panel.web error:nil];
@@ -273,7 +278,7 @@ static const CGFloat DefaultPanelHeight = 580;
 - (void)updateCheckChanged {
     if (self.quitting) return;
     [self.installer checkCompleted];
-    [self sendUpdateState];
+    [self refreshNativeState];
     NSDictionary *update = self.installer.state;
     if (!self.showUpdateResult || [update[@"checking"] boolValue]) return;
     self.showUpdateResult = NO;
@@ -312,13 +317,14 @@ static const CGFloat DefaultPanelHeight = 580;
     // Let the menu finish tracking before making a transient popover key.
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self.quitting) return;
-        BOOL alerts = [command isEqual:@"alerts"];
-        if (alerts) [self openSettings:nil];
-        else [self showPanel];
-        MeterSurface *surface = alerts ? self.settings : self.panel;
-        if (!alerts && !self.panelVisible) return;
-        surface.pendingCommand = command;
-        [self deliverCommand:surface];
+        if ([command isEqual:@"alerts"]) {
+            [self openSettingsWithCommand:command];
+            return;
+        }
+        [self showPanel];
+        if (!self.panelVisible) return;
+        self.panel.pendingCommand = command;
+        [self deliverCommand:self.panel];
     });
 }
 
@@ -381,6 +387,7 @@ static const CGFloat DefaultPanelHeight = 580;
     if (!self.popover.shown) return;
     self.presentationRevision++;
     self.panelVisible = YES;
+    [self sendNativeStateTo:self.panel.web error:nil];
     [self sendPanelVisibility:YES];
     [button highlight:YES];
     [self.panel.view.window makeKeyWindow];
@@ -455,8 +462,12 @@ static const CGFloat DefaultPanelHeight = 580;
 }
 
 - (void)openSettings:(id)sender {
+    [self openSettingsWithCommand:nil];
+}
+
+- (void)openSettingsWithCommand:(NSString *)command {
     [self closeTurnAndPanel];
-    self.settings.pendingCommand = nil;
+    self.skillError = nil;
     if (!self.settingsWindow) {
         self.settings = [[MeterSurface alloc] initWithOwner:self isPanel:NO];
         NSRect visible = (self.item.button.window.screen ?: NSScreen.mainScreen).visibleFrame;
@@ -472,10 +483,12 @@ static const CGFloat DefaultPanelHeight = 580;
         [self.settingsWindow center];
         [self.settingsWindow setFrameAutosaveName:@"AntidexPreferences"];
     }
+    self.settings.pendingCommand = command;
     if (self.settings.web.hidden && !self.settings.navigation) [self loadSurface:self.settings];
     [self.settingsWindow deminiaturize:nil];
     [self.settingsWindow makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+    [self deliverCommand:self.settings];
 }
 
 - (NSWindow *)makeTurnWindow {
@@ -845,6 +858,7 @@ static const CGFloat DefaultPanelHeight = 580;
     NSMutableDictionary *state = [@{@"login_enabled": @(code == SMAppServiceStatusEnabled), @"login_status": status} mutableCopy];
     if (web == self.settings.web || web == self.panel.web) {
         state[@"update"] = self.installer.state;
+        state[@"skill"] = @{@"status":self.skill.status, @"message":self.skillError ?: @""};
         state[@"setup_notice"] = self.setup.notice ?: @"";
     }
     // Only the menu panel and its own collector share this per-launch capability.
@@ -856,6 +870,22 @@ static const CGFloat DefaultPanelHeight = 580;
     if (error.length) state[@"error"] = error;
     [web callAsyncJavaScript:@"window.dispatchEvent(new CustomEvent('antidex-native', {detail: state}));"
                    arguments:@{@"state": state} inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+}
+
+- (void)finishSkillAction:(NSString *)error {
+    self.skillError = error;
+    [self refreshNativeState];
+}
+
+- (void)confirmSkillRemoval {
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"卸载 CUskill？";
+    alert.informativeText = @"将移除 Antigravity 的全局 Skill /codex-use。Codex CLI、会话和其他 Skill 会保留。";
+    [alert addButtonWithTitle:@"取消"];
+    [alert addButtonWithTitle:@"卸载"].hasDestructiveAction = YES;
+    [alert beginSheetModalForWindow:self.settingsWindow completionHandler:^(NSModalResponse response) {
+        if (response == NSAlertSecondButtonReturn) [self finishSkillAction:[self.skill uninstall]];
+    }];
 }
 
 - (void)updateLogin:(BOOL)enabled web:(WKWebView *)web {
@@ -946,7 +976,13 @@ static const CGFloat DefaultPanelHeight = 580;
     }
     if ([action isEqual:@"openTurn"] && web == self.panel.web && self.panelVisible) [self openTurn:body];
     else if ([action isEqual:@"settings"]) [self openSettings:nil];
-    else if ([action isEqual:@"exportCSV"] && web == self.panel.web && self.panelVisible &&
+    else if ([action isEqual:@"showSkill"] && web == self.panel.web && self.panelVisible) [self openSettingsWithCommand:@"skill"];
+    else if (web == self.settings.web && self.settingsWindow.visible && !self.settingsWindow.attachedSheet &&
+             ([action isEqual:@"installSkill"] || [action isEqual:@"uninstallSkill"] || [action isEqual:@"revealSkill"])) {
+        if ([action isEqual:@"installSkill"]) [self finishSkillAction:[self.skill install]];
+        else if ([action isEqual:@"uninstallSkill"]) [self confirmSkillRemoval];
+        else [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[self.skill.fileURL]];
+    } else if ([action isEqual:@"exportCSV"] && web == self.panel.web && self.panelVisible &&
              [body[@"params"] isKindOfClass:NSDictionary.class]) [self exportCSV:body[@"params"]];
     else if ([action isEqual:@"close"]) {
         if (web == self.panel.web && self.turnWindow) [self.turnWindow performClose:nil];

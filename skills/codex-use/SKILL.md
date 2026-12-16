@@ -1,15 +1,15 @@
 ---
-name: codex-dispatch
+name: codex-use
 description: >-
-  总管调度模式：通过 Antigravity 调用本机 Codex CLI（codex exec / resume）承接编码、重构、排错、测试与后台长任务，节约 Antigravity 额度。
+  用户指定 CUskill、/codex-use 或要求 Antigravity 调度本机 Codex CLI 时，用 codex exec 和 resume 执行编码、重构、排错、测试与后台长任务。
   Orchestrate local Codex CLI from Antigravity to delegate heavy coding, refactoring,
   debugging, testing, and background jobs while conserving Antigravity tokens.
   Use when the user asks Antigravity to dispatch work to Codex CLI or save Antigravity quota.
 ---
 
-# Codex CLI 任务调度指南（Antigravity 总管模式）
+# codex-use（CUskill）
 
-本 Skill 指导 Antigravity 担任【总管与任务调度官】，将高输出、重体力的开发与执行任务拆解派发给本机 **Codex CLI**，在保证工程质量的同时最大程度节约 Antigravity 自身 Token 额度。
+在 Antigravity 输入 `/codex-use` 并描述任务。Antigravity 负责拆解任务、验收和汇报，本机已登录的 **Codex CLI** 负责执行。委派的任务会消耗 Codex 额度。
 
 ---
 
@@ -24,46 +24,60 @@ description: >-
 
 ---
 
-## 2. 非交互、最高权限调用规范
+## 2. 调用本机 Codex CLI
 
-### 2.1 定位二进制与运行环境
+### 2.1 运行环境与权限
 
-- 先确认本机 `codex` 路径：优先 `command -v codex`；非登录 Shell 缺少 Homebrew PATH 时，依次检查 `/opt/homebrew/bin/codex`（Apple Silicon）与 `/usr/local/bin/codex`（Intel）。
-- Codex CLI 需要访问网络与本机登录凭证：遵循终端沙盒规则先在默认模式尝试；若因网络/凭证被拦截，切换非沙盒模式重试，并保持工具摘要一致。
-- 默认沿用用户 `~/.codex/config.toml` 配置；仅在用户明确指定时才附带 `-m <model>` 或 `-c model_reasoning_effort=<level>`。
+- 优先使用 PATH 中的 `codex`，其次检查 Apple Silicon 和 Intel 的 Homebrew 路径及桌面版内置的 CLI。未登录时提示用户先登录。
+- 遵守 Antigravity 和 Codex 的沙盒、审批与项目权限。网络、凭证或写入权限受限时，说明受阻步骤及所需权限，继续可完成的部分。不要自动提权、关闭沙盒或跳过审批。
+- 默认沿用用户 `~/.codex/config.toml` 配置，仅在用户明确指定时才附带 `-m <model>` 或 `-c model_reasoning_effort=<level>`。
 
-### 2.2 标准命令模板（推荐用 `- <<'EOF'` 避免引号与变量展开问题）
+### 2.2 命令模板
 
-- **新建任务**：
-  ```bash
-  /opt/homebrew/bin/codex exec \
-    --dangerously-bypass-approvals-and-sandbox \
-    --skip-git-repo-check \
-    --json \
-    -o /tmp/codex_last_msg.md \
-    -C "<工作目录绝对路径>" \
-    - <<'EOF'
-  <清晰的任务指令>
-  EOF
-  ```
-- **接续已有会话**（注意：`resume` **不接受 `-C` 参数**，会自动沿用原会话工作目录）：
-  ```bash
-  /opt/homebrew/bin/codex exec resume \
-    --dangerously-bypass-approvals-and-sandbox \
-    --skip-git-repo-check \
-    --json \
-    -o /tmp/codex_last_msg.md \
-    <thread_id> \
-    - <<'EOF'
-  <后续指令>
-  EOF
-  ```
-  - 短指令也可直接作为位置参数传入（不含特殊 `$` / 反引号时）。
+每次调用时，在同一个 Bash 脚本中包含下方函数和所需的一条调用示例。将占位符替换为实际值，使用带引号的 heredoc 传入任务正文。接续任务时传入原工作目录和已记录的 `thread_id`。
+
+```bash
+run_cu_task() (
+  cd -- "$1" || exit 1
+  for codex_bin in "$(command -v codex)" /opt/homebrew/bin/codex /usr/local/bin/codex \
+      /Applications/{ChatGPT,Codex}.app/Contents/Resources/{codex-cli/CodexCLI.app/Contents/MacOS/codex,codex}; do
+    if [ -f "$codex_bin" ] && [ -x "$codex_bin" ]; then break; fi
+  done
+  if [ ! -f "$codex_bin" ] || [ ! -x "$codex_bin" ]; then
+    printf '%s\n' '未找到 Codex CLI，请先安装并登录。' >&2
+    exit 1
+  fi
+  result="$(mktemp "${TMPDIR:-/tmp}/codex-use.XXXXXXXX")" || exit 1
+  trap 'rm -f -- "$result"' EXIT
+  if [ "$#" -eq 1 ]; then
+    "$codex_bin" exec --json -o "$result" -C "$PWD" - || exit $?
+  else
+    "$codex_bin" exec resume --json -o "$result" "$2" - || exit $?
+  fi
+  cat "$result" >&2
+)
+```
+
+**新建任务**
+
+```bash
+run_cu_task "<工作目录绝对路径>" <<'EOF'
+<清晰的任务指令>
+EOF
+```
+
+**接续已有会话**
+
+```bash
+run_cu_task "<原工作目录绝对路径>" "<thread_id>" <<'EOF'
+<后续指令>
+EOF
+```
 
 ### 2.3 高效读取结果（防长日志截断耗 Token）
 
-- `--json` 输出为逐行 JSONL 事件流：从首条 `thread.started` 事件提取 `thread_id` 记录；
-- 配合 `-o <输出文件路径>` 可让 Codex 将最终精简结论单独写入文件，避免 `stdout` 过长被截断，也避免总管把大段 JSONL 读进上下文；
+- 从标准输出的 JSONL 事件流中提取 `thread.started` 的 `thread_id` 并记录。检查退出码和失败事件。
+- 每次调用使用独立的临时文件保存最终答复。成功时函数将答复写到标准错误流，退出时自动清理临时文件。
 - 严禁将原始 JSONL 日志直接贴给用户。
 
 ---

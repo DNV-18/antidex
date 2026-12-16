@@ -105,6 +105,24 @@
           </div>
         </div>
         <p class="footnote">暂停后保留历史记录，恢复时继续补录。</p>
+        <section id="skill-section" aria-labelledby="skill-heading" hidden>
+          <h2 id="skill-heading">Skill</h2>
+          <div class="rows">
+            <div class="row">
+              <div>
+                <div class="source-name"><strong>CUskill</strong><span id="skill-status" class="state" role="status"></span></div>
+                <p class="note" id="skill-description">让 Antigravity 调用本机 Codex CLI 编写代码、运行测试。</p>
+                <p class="note">登录 Codex CLI 后，在 Antigravity 中输入 <code>/codex-use</code>。</p>
+                <p class="note" id="skill-message" role="status"></p>
+              </div>
+              <div id="skill-actions">
+                <button type="button" id="install-skill" class="apply" aria-describedby="skill-description" hidden>安装</button>
+                <button type="button" id="uninstall-skill" hidden>卸载</button>
+                <button type="button" id="reveal-skill" hidden>在访达中查看</button>
+              </div>
+            </div>
+          </div>
+        </section>
         <h2>本机采集</h2>
         <div class="rows">
           <div id="runtime-setup" class="row" hidden><div><span>运行环境</span><p class="note" id="setup-note"></p></div><button id="show-setup" type="button" aria-describedby="setup-note">检查环境…</button></div>

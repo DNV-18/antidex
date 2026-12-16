@@ -487,9 +487,26 @@ function renderUpdate({current, latest, available, checking, error, checkedAt, a
   else status.textContent = current === latest ? "已是最新版" : "最新正式版 " + latest;
 }
 
+function renderSkill({status, message}) {
+  const labels = {missing:"未安装", installed:"已安装", update:"可更新", modified:"本地已修改", unavailable:"暂不可用"};
+  const badge = byId("skill-status");
+  byId("skill-section").hidden = false;
+  badge.textContent = labels[status] || labels.unavailable;
+  badge.dataset.state = status === "installed" ? "ok" : status === "unavailable" ? "error" : "";
+  const install = byId("install-skill");
+  install.hidden = status !== "missing" && status !== "update";
+  install.textContent = status === "update" ? "更新" : "安装";
+  byId("uninstall-skill").hidden = status !== "installed" && status !== "update";
+  byId("reveal-skill").hidden = status !== "modified";
+  byId("skill-actions").hidden = status === "unavailable";
+  byId("skill-message").textContent = message || (status === "modified" ? "已保留本地文件，不会自动覆盖。" :
+    status === "unavailable" ? "无法读取 CUskill，请检查安装目录的权限或符号链接。" : "");
+}
+
 window.addEventListener("antidex-native", ({detail}) => {
   if (!detail) return;
   if (native && detail.update?.current) renderUpdate(detail.update);
+  if (native && detail.skill) renderSkill(detail.skill);
   if (native && typeof detail.setup_notice === "string") {
     byId("runtime-setup").hidden = false;
     byId("setup-note").textContent = detail.setup_notice || "查看 Python、zstd、命令行工具和本机会话。";
@@ -560,6 +577,11 @@ byId("reset-rate").addEventListener("click", () => { if (catalog) save({usd_cny:
 byId("login").addEventListener("change", event => requestLogin(event.target.checked));
 byId("approve-login").addEventListener("click", () => sendNative("openLoginSettings"));
 byId("show-setup").addEventListener("click", () => sendNative("showSetup"));
+for (const action of ["install", "uninstall", "reveal"]) {
+  byId(action + "-skill").addEventListener("click", () => {
+    if (!sendNative(action + "Skill")) byId("skill-message").textContent = "无法操作 CUskill，请重新打开设置。";
+  });
+}
 byId("check-updates").addEventListener("click", () => {
   if (!sendNative("checkUpdates")) showError("无法检查更新，请重新打开设置。");
 });
@@ -619,11 +641,18 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("focus", () => sendNative("nativeState"));
 window.addEventListener("antidex-command", async ({detail}) => {
-  if (detail !== "alerts") return;
+  if (detail !== "alerts" && detail !== "skill") return;
   await ready;
   // The address can change before a queued hashchange updates the current pane.
-  if (location.hash !== "#general") history.replaceState(null, "", "#general");
+  const target = detail === "skill" ? "#sources" : "#general";
+  if (location.hash !== target) history.replaceState(null, "", target);
   pane();
+  if (detail === "skill") {
+    const section = byId("skill-section");
+    section.hidden = false;
+    section.scrollIntoView({block:"center"});
+    return;
+  }
   byId("threshold-details").open = true;
   byId("alerts-heading").scrollIntoView({block:"start"});
 });

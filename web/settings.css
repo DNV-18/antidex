@@ -115,6 +115,10 @@ main:focus { outline:none }
 .state:not(:empty)::before { content:""; display:inline-block; vertical-align:1px; margin-right:4px; width:5px; height:5px; border-radius:50%; background:var(--muted) }
 .state[data-state="ok"]::before { background:var(--control) }
 .state[data-state="partial"]::before,.state[data-state="error"]::before { background:var(--warn) }
+#skill-section { margin-top:23px }
+#skill-section code { color:var(--ink); white-space:nowrap }
+#skill-actions { display:grid; gap:5px; flex:none; min-width:56px }
+#skill-message { color:var(--warn) }
 .numeric,.rate-entry input,.table-scroll td { font-variant-numeric:tabular-nums }
 .rate-entry { display:flex; align-items:center; gap:5px }
 .rate-entry input { width:92px; background:var(--paper) }
@@ -156,6 +160,7 @@ td small { display:block; color:var(--muted); font-size:10px }
 @media(max-width:560px) {
   body { display:block }
   aside { min-height:auto; z-index:1; flex-flow:row wrap; align-items:center; gap:8px 12px; border-right:0; border-bottom:1px solid var(--line); padding:9px 16px }
+  #skill-section { scroll-margin-top:106px }
   #app-update { display:flex; flex:1 0 100%; align-items:center; padding:7px 0 0 }
   #app-update > div { margin-right:auto; min-width:0 }
   .brand { margin:0 auto 0 0; gap:6px }

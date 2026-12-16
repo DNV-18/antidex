@@ -75,6 +75,8 @@ main:focus { outline:0 }
 .quota-head img { flex:none }
 :root[data-theme="dark"] .quota-card[data-provider="codex"] .quota-head img { filter:brightness(0) invert(.9) }
 .quota-head h2 { font-size:16px; font-weight:650; letter-spacing:-.4px }
+#show-skill { margin-left:auto; font-size:11.5px }
+#show-skill:not([hidden]) + .source-state { margin-left:0 }
 .source-state { margin-left:auto; justify-content:flex-end; gap:3px 5px; flex-wrap:wrap; font-size:11px; color:var(--muted); text-align:right }
 .source-state::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor }
 .source-state[data-state="ok"]::before { background:var(--green) }
@@ -117,11 +119,11 @@ main:focus { outline:0 }
 .reset-credits strong { color:var(--provider-text); font-size:12px; font-weight:570; white-space:nowrap }
 .reset-credits span { margin-left:auto; text-align:right }
 .reset-list:has(.reset-use:not([hidden])) .reset-credits { grid-template-columns:auto minmax(0,1fr) 42px }
-.reset-use,.reset-action button {
+#show-skill,.reset-use,.reset-action button {
   border-radius:6px; padding:0 9px; height:22px; white-space:nowrap;
   font-weight:570; color:var(--provider-text); background:var(--provider-tint);
 }
-.reset-use:hover:not(:disabled),.reset-action .reset-confirm { color:var(--on-selection); background:var(--selection) }
+#show-skill:hover,.reset-use:hover:not(:disabled),.reset-action .reset-confirm { color:var(--on-selection); background:var(--selection) }
 .reset-action {
   display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px;
   margin:2px 0 10px; padding:9px 10px; border-radius:8px;

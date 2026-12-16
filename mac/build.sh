@@ -38,13 +38,14 @@ sparkle="$("$root/mac/prepare-sparkle.sh")"
 begin_stage "$dist"
 contents="$app/Contents"
 resources="$contents/Resources"
-mkdir -p "$contents/MacOS" "$contents/Frameworks" "$resources/web" "$resources/collectors"
+mkdir -p "$contents/MacOS" "$contents/Frameworks" "$resources/web" "$resources/collectors" "$resources/skills/codex-use"
 
 ditto "$sparkle/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
 install -m 644 "$sparkle/LICENSE" "$resources/Sparkle-LICENSE.txt"
 
 install -m 644 "$root"/{antidex,dependency_check,pricing,rate_updates,quota_forecast,quota_week,storage}.py "$resources/"
 install -m 644 "$root"/collectors/*.py "$resources/collectors/"
+install -m 644 "$root/skills/codex-use/SKILL.md" "$resources/skills/codex-use/"
 install -m 644 "$root"/web/{index.html,style.css,dropdown.css,dropdown.js,app.js,virtual-list.js,format.js,turn.html,turn.css,turn.js,markdown.js,call-detail.js,monitor.js,settings.html,settings.css,settings.js,logo.svg,codex.svg,antigravity.svg} "$resources/web/"
 install -m 644 "$root"/mac/{AppIcon.icns,MenuIcon.png} "$resources/"
 install -m 644 "$root/mac/Info.plist" "$contents/"
@@ -52,7 +53,7 @@ install -m 644 "$root/mac/Info.plist" "$contents/"
 xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -fobjc-arc -Os -Wall -Wextra \
     -framework AppKit -framework Foundation -framework ServiceManagement -framework WebKit -framework UserNotifications \
     -framework UniformTypeIdentifiers -F"$sparkle" -framework Sparkle -Wl,-rpath,@executable_path/../Frameworks \
-    "$root/mac/UpdateInstaller.m" \
+    "$root/mac/UpdateInstaller.m" "$root/mac/CodexSkill.m" \
     "$root/mac/main.m" "$root/mac/AppUpdates.m" "$root/mac/QuotaAlerts.m" "$root/mac/MarkdownRenderer.m" \
     "$root/mac/RuntimeSetup.m" "$root/mac/SetupWindow.m" -o "$contents/MacOS/Antidex"
 codesign --force --sign - "$app"
