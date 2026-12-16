@@ -855,7 +855,7 @@ static const CGFloat DefaultPanelHeight = 580;
         case SMAppServiceStatusNotFound: status = @"notFound"; break;
         default: break;
     }
-    NSMutableDictionary *state = [@{@"login_enabled": @(code == SMAppServiceStatusEnabled), @"login_status": status} mutableCopy];
+    NSMutableDictionary *state = [@{@"login_status": status} mutableCopy];
     if (web == self.settings.web || web == self.panel.web) {
         state[@"update"] = self.installer.state;
         state[@"skill"] = @{@"status":self.skill.status, @"message":self.skillError ?: @""};

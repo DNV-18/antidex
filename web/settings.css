@@ -2,7 +2,7 @@
   color-scheme:light dark;
   --paper:#f8f8f9; --side:#efeff1; --surface:#fff; --ink:#191b25;
   --muted:#5b5c67; --line:#dedee2; --accent:#383a48; --active:#e2e2e6;
-  --input:#f3f3f5; --warn:#895813; --error:#ab3935; --knob:#fff;
+  --input:#f3f3f5; --warn:#895813; --error:#ab3935; --knob:#fff; --green:#268465;
   --codex:var(--accent); --antigravity:#b04134; --control:var(--accent); --on-control:#fff; --agy-control:#d64f3f;
   --shadow:0 1px 2px #2628341a; --radius:10px;
   font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
@@ -13,7 +13,7 @@
   color-scheme:dark;
   --paper:#19191c; --side:#151518; --surface:#202024; --ink:#f4f4f5;
   --muted:#b5b5bd; --line:#3b3b41; --accent:#d5d5dc; --active:#333339;
-  --input:#2b2b30; --warn:#eebc79; --error:#ffaba8; --shadow:0 1px 2px #0003;
+  --input:#2b2b30; --warn:#eebc79; --error:#ffaba8; --shadow:0 1px 2px #0003; --green:#65d4a0;
   --antigravity:#ff937f; --on-control:#262834; --agy-control:#ff937f; --agy-knob:#39201d;
 }
 @media(prefers-color-scheme:dark) {
@@ -21,7 +21,7 @@
     color-scheme:dark;
     --paper:#19191c; --side:#151518; --surface:#202024; --ink:#f4f4f5;
     --muted:#b5b5bd; --line:#3b3b41; --accent:#d5d5dc; --active:#333339;
-    --input:#2b2b30; --warn:#eebc79; --error:#ffaba8; --shadow:0 1px 2px #0003;
+    --input:#2b2b30; --warn:#eebc79; --error:#ffaba8; --shadow:0 1px 2px #0003; --green:#65d4a0;
     --antigravity:#ff937f; --on-control:#262834; --agy-control:#ff937f; --agy-knob:#39201d;
   }
 }
@@ -116,6 +116,7 @@ main:focus { outline:none }
 .state[data-state="ok"]::before { background:var(--control) }
 .state[data-state="partial"]::before,.state[data-state="error"]::before { background:var(--warn) }
 #skill-section { margin-top:23px }
+#skill-status[data-state="ok"]::before { background:var(--green) }
 #skill-section code { color:var(--ink); white-space:nowrap }
 #skill-actions { display:grid; gap:5px; flex:none; min-width:56px }
 #skill-message { color:var(--warn) }

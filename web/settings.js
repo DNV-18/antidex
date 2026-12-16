@@ -61,6 +61,7 @@ function pane() {
 }
 
 function renderNative() {
+  if (!loginPending) byId("login").checked = loginStatus === "enabled";
   byId("login").disabled = !native || loginPending || ["loading","unavailable","requiresApproval"].includes(loginStatus);
   byId("login-approval").hidden = !native || !["unavailable","requiresApproval","notFound"].includes(loginStatus);
   byId("approve-login").disabled = loginPending;
@@ -516,7 +517,6 @@ window.addEventListener("antidex-native", ({detail}) => {
   clearTimeout(loginTimer);
   loginPending = false;
   loginStatus = detail.login_status;
-  byId("login").checked = detail.login_enabled === true;
   renderNative();
 });
 
