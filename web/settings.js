@@ -460,15 +460,27 @@ function requestLogin(enabled) {
   }, 12000);
 }
 
-function renderUpdate({current, latest, available, checking, error, checkedAt}) {
+function renderUpdate({current, latest, available, checking, error, checkedAt, autoInstall, installing, ready, installError}) {
   byId("app-update").hidden = false;
   byId("app-version").textContent = current;
   byId("check-updates").disabled = checking;
-  byId("open-release").hidden = !available;
+  const busy = !!(installing || ready);
+  const canInstall = typeof autoInstall === "boolean";
+  byId("updates-heading").hidden = byId("auto-install-row").hidden = !canInstall;
+  byId("auto-install").checked = autoInstall === true;
+  byId("auto-install").disabled = busy;
+  const release = byId("open-release");
+  const fallback = installError || !canInstall;
+  release.hidden = !available || busy;
+  release.dataset.action = fallback ? "openRelease" : "installUpdate";
+  release.textContent = fallback ? "去 GitHub 下载" : "安装更新";
   const status = byId("update-status");
-  status.toggleAttribute("data-error", !checking && !!error);
+  status.toggleAttribute("data-error", !busy && !checking && !!(installError || error));
   status.title = checkedAt ? "上次检查 " + new Date(checkedAt * 1000).toLocaleString("zh-CN") : "";
-  if (checking) status.textContent = "正在检查更新…";
+  if (ready) status.textContent = "更新已就绪，收起面板并关闭所有窗口后自动重启。";
+  else if (installing) status.textContent = "正在下载并验证更新…";
+  else if (checking) status.textContent = "正在检查更新…";
+  else if (installError) status.textContent = installError;
   else if (error) status.textContent = error;
   else if (available) status.textContent = "有新版本 " + latest;
   else if (!latest) status.textContent = "尚未检查更新";
@@ -551,8 +563,16 @@ byId("show-setup").addEventListener("click", () => sendNative("showSetup"));
 byId("check-updates").addEventListener("click", () => {
   if (!sendNative("checkUpdates")) showError("无法检查更新，请重新打开设置。");
 });
-byId("open-release").addEventListener("click", () => {
-  if (!sendNative("openRelease")) showError("无法打开 GitHub 下载页。");
+byId("open-release").addEventListener("click", event => {
+  const action = event.currentTarget.dataset.action;
+  if (!sendNative(action)) showError(action === "openRelease" ? "无法打开 GitHub 下载页。" : "无法启动更新，请重新打开设置。");
+});
+byId("auto-install").addEventListener("change", event => {
+  const control = event.currentTarget;
+  if (!sendNative("autoInstall", {enabled:control.checked})) {
+    control.checked = !control.checked;
+    showError("无法更改自动安装设置，请重新打开设置。");
+  }
 });
 byId("quota_alerts").addEventListener("change", event => {
   if (!event.target.checked) { save({quota_alerts:false}); return; }

@@ -30,6 +30,8 @@
 
 当前版本采用 Ad Hoc 签名，未经 Apple 公证。若 macOS 阻止首次打开，请先确认下载来源可信，再前往「系统设置 → 隐私与安全性」选择「仍要打开」。
 
+从 1.5.6 起，Antidex 每 24 小时检查一次更新，默认在后台下载并验签，收起面板并关闭所有窗口后自动安装并重启。可在「设置 → 通用」关闭自动安装。
+
 从源码构建还需要 Xcode 命令行工具（`xcode-select --install`）。在仓库根目录运行 `bash mac/build.sh --no-install`，然后运行 `open dist/Antidex.app`。
 
 ## 数据与隐私

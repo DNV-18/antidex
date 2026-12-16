@@ -64,7 +64,8 @@ main { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-wid
 main:has(#monitor-view:not([hidden])) { overflow-anchor:none }
 main:focus { outline:0 }
 #app-release { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; padding:8px var(--gutter); background:var(--message-bg); color:var(--message-text); font-size:12px; font-weight:550 }
-#app-release:hover span:last-child { text-decoration:underline }
+#app-release:disabled { opacity:1 }
+#app-release:enabled:hover span:last-child { text-decoration:underline }
 .notice { padding:7px var(--gutter); color:var(--warn); background:var(--soft); font-size:11px }
 #quotas-view { padding:10px var(--gutter) 12px }
 .quota-head,.source-state,.window-line,.window-name,.quota-trend-head { display:flex; align-items:center }

@@ -5,6 +5,7 @@
 #include <math.h>
 #include <signal.h>
 #import "AppUpdates.h"
+#import "UpdateInstaller.h"
 #import "QuotaAlerts.h"
 #import "MarkdownRenderer.h"
 #import "RuntimeSetup.h"
@@ -73,6 +74,7 @@ static const CGFloat DefaultPanelHeight = 580;
                               WKScriptMessageHandler, NSPopoverDelegate>
 @property (strong) NSStatusItem *item;
 @property (strong) AppUpdates *updates;
+@property (strong) UpdateInstaller *installer;
 @property (strong) RuntimeSetup *setup;
 @property BOOL showUpdateResult;
 @property (strong) QuotaAlerts *quotaAlerts;
@@ -151,6 +153,14 @@ static const CGFloat DefaultPanelHeight = 580;
     github.timeoutIntervalForResource = 20;
     self.updates = [[AppUpdates alloc] initWithVersion:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]
                                               defaults:NSUserDefaults.standardUserDefaults configuration:github];
+    self.installer = [[UpdateInstaller alloc] initWithUpdates:self.updates defaults:NSUserDefaults.standardUserDefaults];
+    self.installer.onChange = ^{ [owner sendUpdateState]; };
+    self.installer.canRestart = ^{
+        Monitor *app = owner;
+        return (BOOL)(app && !app.quitting && !app.waitingForQuitSave && !app.exporting && !app.setup.busy &&
+            !app.popover.shown && !app.turnWindow.visible && !app.settingsWindow.visible &&
+            !app.setup.window.visible && !NSApp.modalWindow);
+    };
     self.updates.onChange = ^{ [owner updateCheckChanged]; };
     [self.updates start];
 }
@@ -204,10 +214,14 @@ static const CGFloat DefaultPanelHeight = 580;
     [menu addItemWithTitle:@"设置…" action:@selector(openSettings:) keyEquivalent:@","].target = self;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:[@"Antidex " stringByAppendingString:self.updates.current] action:nil keyEquivalent:@""];
-    NSDictionary *update = self.updates.state;
-    if ([update[@"available"] boolValue]) {
-        NSString *title = [NSString stringWithFormat:@"前往 GitHub 下载 %@…", update[@"latest"]];
-        [menu addItemWithTitle:title action:@selector(openRelease:) keyEquivalent:@""].target = self;
+    NSDictionary *update = self.installer.state;
+    if ([update[@"installing"] boolValue]) {
+        NSString *message = [update[@"ready"] boolValue] ? @"更新已就绪，关闭窗口后自动重启" : @"正在下载并验证更新…";
+        [menu addItemWithTitle:message action:nil keyEquivalent:@""];
+    } else if ([update[@"available"] boolValue]) {
+        BOOL failed = [update[@"installError"] length] > 0;
+        NSString *title = [NSString stringWithFormat:failed ? @"前往 GitHub 下载 %@…" : @"安装更新 %@", update[@"latest"]];
+        [menu addItemWithTitle:title action:failed ? @selector(openRelease:) : @selector(installUpdate:) keyEquivalent:@""].target = self;
     }
     BOOL checking = [update[@"checking"] boolValue];
     [menu addItemWithTitle:checking ? @"正在检查更新…" : @"检查更新…"
@@ -241,16 +255,26 @@ static const CGFloat DefaultPanelHeight = 580;
     if (url) [NSWorkspace.sharedWorkspace openURL:url];
 }
 
+- (void)installUpdate:(id)sender {
+    [self.installer installAvailableUpdate];
+}
+
 - (void)checkUpdates:(id)sender {
     self.showUpdateResult = YES;
     [self.updates check];
 }
 
-- (void)updateCheckChanged {
+- (void)sendUpdateState {
     if (self.quitting) return;
     [self sendNativeStateTo:self.settings.web error:nil];
     [self sendNativeStateTo:self.panel.web error:nil];
-    NSDictionary *update = self.updates.state;
+}
+
+- (void)updateCheckChanged {
+    if (self.quitting) return;
+    [self.installer checkCompleted];
+    [self sendUpdateState];
+    NSDictionary *update = self.installer.state;
     if (!self.showUpdateResult || [update[@"checking"] boolValue]) return;
     self.showUpdateResult = NO;
     NSAlert *alert = [NSAlert new];
@@ -260,11 +284,18 @@ static const CGFloat DefaultPanelHeight = 580;
     else if (available) alert.messageText = [@"发现新版本 " stringByAppendingString:latest];
     else alert.messageText = [latest isEqual:self.updates.current] ? @"已是最新版" : @"当前版本高于最新正式版";
     NSString *detail = error.length ? error : [@"GitHub 最新正式版 " stringByAppendingString:latest];
+    BOOL offerInstall = available && ![update[@"installing"] boolValue];
+    BOOL failed = [update[@"installError"] length] > 0;
+    if (available && !offerInstall) detail = @"更新验证完成并关闭所有窗口后，Antidex 将自动重启。";
+    if (available && failed) detail = update[@"installError"];
     alert.informativeText = [NSString stringWithFormat:@"当前版本 %@\n%@", self.updates.current, detail];
-    if (available) [alert addButtonWithTitle:@"去 GitHub 下载"];
-    [alert addButtonWithTitle:available ? @"稍后" : @"好"];
+    if (offerInstall) [alert addButtonWithTitle:failed ? @"去 GitHub 下载" : @"安装更新"];
+    [alert addButtonWithTitle:offerInstall ? @"稍后" : @"好"];
     [NSApp activateIgnoringOtherApps:YES];
-    if ([alert runModal] == NSAlertFirstButtonReturn && available) [self openRelease:nil];
+    if ([alert runModal] == NSAlertFirstButtonReturn && offerInstall) {
+        if (failed) [self openRelease:nil];
+        else [self installUpdate:nil];
+    }
 }
 
 - (void)deliverCommand:(MeterSurface *)surface {
@@ -813,7 +844,7 @@ static const CGFloat DefaultPanelHeight = 580;
     }
     NSMutableDictionary *state = [@{@"login_enabled": @(code == SMAppServiceStatusEnabled), @"login_status": status} mutableCopy];
     if (web == self.settings.web || web == self.panel.web) {
-        state[@"update"] = self.updates.state;
+        state[@"update"] = self.installer.state;
         state[@"setup_notice"] = self.setup.notice ?: @"";
     }
     // Only the menu panel and its own collector share this per-launch capability.
@@ -930,6 +961,9 @@ static const CGFloat DefaultPanelHeight = 580;
     } else if ([action isEqual:@"nativeState"]) [self sendNativeStateTo:web error:nil];
     else if ([action isEqual:@"showSetup"] && (web == self.settings.web || (web == self.panel.web && self.panelVisible))) [self showSetup:nil];
     else if ([action isEqual:@"checkUpdates"] && web == self.settings.web) [self.updates check];
+    else if ([action isEqual:@"autoInstall"] && web == self.settings.web && [body[@"enabled"] isKindOfClass:NSNumber.class]) {
+        self.installer.autoInstall = [body[@"enabled"] boolValue];
+    } else if ([action isEqual:@"installUpdate"] && (web == self.settings.web || (web == self.panel.web && self.panelVisible))) [self installUpdate:nil];
     else if ([action isEqual:@"openRelease"] && (web == self.settings.web || web == self.panel.web)) [self openRelease:nil];
     else if ([action isEqual:@"login"] && web == self.settings.web && [body[@"enabled"] isKindOfClass:NSNumber.class]) {
         [self updateLogin:[body[@"enabled"] boolValue] web:web];

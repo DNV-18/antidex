@@ -485,8 +485,18 @@
   window.addEventListener("antidex-native",({detail}) => {
     if (!native) return;
     const release = $("app-release");
-    release.hidden = !detail?.update?.available;
-    if (!release.hidden) release.firstElementChild.textContent = "Antidex " + detail.update.latest + " 可用";
+    const {available, latest, autoInstall, installing, ready, installError} = detail?.update || {};
+    release.hidden = !available && !installing && !ready;
+    if (!release.hidden) {
+      const fallback = installError || typeof autoInstall !== "boolean";
+      release.disabled = !!(installing || ready);
+      release.dataset.action = fallback ? "openRelease" : "installUpdate";
+      release.title = installError || "";
+      release.firstElementChild.textContent = "Antidex " + latest +
+        (ready ? " 已就绪" : installing ? "" : installError ? " 更新失败" : " 可用");
+      release.lastElementChild.textContent = ready ? "收起面板并关闭所有窗口后自动重启" :
+        installing ? "正在下载并验证更新…" : fallback ? "去 GitHub 下载 ↗" : "安装更新";
+    }
     const setup = $("setup-notice");
     const notice = detail?.setup_notice || "";
     setup.hidden = !notice;
@@ -910,7 +920,7 @@
     else { await flushPanelState(); location.assign("/settings"); }
   });
   $("dismiss").addEventListener("click",()=>send("close"));
-  $("app-release").addEventListener("click",()=>send("openRelease"));
+  $("app-release").addEventListener("click",event => send(event.currentTarget.dataset.action));
   $("setup-notice").addEventListener("click",()=>send("showSetup"));
   $("quit").addEventListener("click",()=>send("quit"));
   reload.addEventListener("click",syncPanel);
