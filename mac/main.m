@@ -71,9 +71,71 @@ static const CGFloat DefaultPanelHeight = 580;
 }
 @end
 
+@interface MenuContent : NSView
+@property (strong) NSImage *icon;
+@property (nonatomic, strong) NSImage *replicaIcon;
+@property (strong) NSFont *font;
+@property (copy) NSString *text;
+@end
+
+@implementation MenuContent
+- (NSImage *)replicaIcon {
+    if (_replicaIcon) return _replicaIcon;
+    NSBitmapImageRep *bitmap = [NSBitmapImageRep imageRepWithData:self.icon.TIFFRepresentation];
+    if (!bitmap.hasAlpha || bitmap.samplesPerPixel != 4 || bitmap.bitsPerSample != 8 ||
+        (bitmap.bitmapFormat & NSBitmapFormatAlphaFirst)) return self.icon;
+    BOOL premultiplied = !(bitmap.bitmapFormat & NSBitmapFormatAlphaNonpremultiplied);
+    for (NSInteger row = 0; row < bitmap.pixelsHigh; row++) {
+        for (NSInteger column = 0; column < bitmap.pixelsWide; column++) {
+            NSUInteger pixel[4];
+            [bitmap getPixel:pixel atX:column y:row];
+            if (!pixel[3]) continue;
+            CGFloat scale = premultiplied ? pixel[3] / 255.0 : 1;
+            CGFloat peak = MAX(pixel[0], MAX(pixel[1], pixel[2])) / scale;
+            CGFloat low = MIN(pixel[0], MIN(pixel[1], pixel[2])) / scale;
+            CGFloat star = MIN(1, MAX(0, (peak - low - 22) / 30));
+            CGFloat rim = MIN(1, MAX(0, (peak - 75) / 65));
+            CGFloat opacity = 1 - (1 - star) * (0.78 - 0.58 * rim);
+            for (NSInteger channel = 0; channel < 3; channel++) {
+                CGFloat value = MAX(0, pixel[channel] - 46 * star * scale);
+                pixel[channel] = lround(value * (premultiplied ? opacity : 1));
+            }
+            pixel[3] = lround(pixel[3] * opacity);
+            [bitmap setPixel:pixel atX:column y:row];
+        }
+    }
+    _replicaIcon = [[NSImage alloc] initWithSize:self.icon.size];
+    [_replicaIcon addRepresentation:bitmap];
+    return _replicaIcon;
+}
+
+- (NSView *)hitTest:(NSPoint)point {
+    return nil;
+}
+
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    self.needsDisplay = YES;
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+    BOOL replica = NSScreen.screens.count > 1 && [self.effectiveAppearance.name isEqual:NSAppearanceNameDarkAqua];
+    NSImage *icon = replica ? self.replicaIcon : self.icon;
+    CGFloat center = NSMidY(self.bounds);
+    [icon drawAtPoint:NSMakePoint(5, round(center - icon.size.height / 2))
+             fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
+    if (!self.text.length) return;
+    NSDictionary *attributes = @{NSFontAttributeName: self.font, NSForegroundColorAttributeName: NSColor.controlTextColor};
+    NSSize size = [self.text sizeWithAttributes:attributes];
+    [self.text drawAtPoint:NSMakePoint(round(NSWidth(self.bounds) - size.width - 5), round(center - size.height / 2))
+            withAttributes:attributes];
+}
+@end
+
 @interface Monitor : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate,
                               WKScriptMessageHandler, NSPopoverDelegate>
 @property (strong) NSStatusItem *item;
+@property (strong) MenuContent *menuContent;
 @property (strong) AppUpdates *updates;
 @property (strong) UpdateInstaller *installer;
 @property (strong) CodexSkill *skill;
@@ -121,8 +183,12 @@ static const CGFloat DefaultPanelHeight = 580;
     icon.size = NSMakeSize(18, 18);
     icon.template = NO;
     NSStatusBarButton *button = self.item.button;
-    button.image = icon;
-    button.imagePosition = NSImageOnly;
+    self.menuContent = [[MenuContent alloc] initWithFrame:button.bounds];
+    self.menuContent.icon = icon;
+    self.menuContent.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    self.menuContent.font = button.font ?: [NSFont menuBarFontOfSize:0];
+    [button addSubview:self.menuContent];
+    [self setMenuText:@""];
     button.toolTip = @"Antidex 用量监测";
     [button setAccessibilityLabel:@"Antidex 用量监测"];
     button.target = self;
@@ -331,6 +397,14 @@ static const CGFloat DefaultPanelHeight = 580;
 - (void)closeTurnAndPanel {
     [self.turnWindow performClose:nil];
     [self.popover performClose:nil];
+}
+
+- (void)setMenuText:(NSString *)text {
+    if ([self.menuContent.text isEqualToString:text]) return;
+    self.menuContent.text = text;
+    self.menuContent.needsDisplay = YES;
+    CGFloat width = [text sizeWithAttributes:@{NSFontAttributeName: self.menuContent.font}].width;
+    self.item.length = self.menuContent.icon.size.width + 10 + (text.length ? 5 + ceil(width) : 0);
 }
 
 - (void)applicationDidResignActive:(NSNotification *)notification {
@@ -746,8 +820,7 @@ static const CGFloat DefaultPanelHeight = 580;
             if (success) {
                 [self.quotaAlerts observeStatus:result];
                 NSString *text = [result[@"text"] isKindOfClass:NSString.class] && ![result[@"menu_display"] isEqual:@"icon"] ? result[@"text"] : @"";
-                self.item.button.title = text.length ? [@" " stringByAppendingString:text] : @"";
-                self.item.button.imagePosition = text.length ? NSImageLeft : NSImageOnly;
+                [self setMenuText:text];
                 NSString *theme = result[@"theme"];
                 NSAppearanceName name = [theme isEqual:@"dark"] ? NSAppearanceNameDarkAqua :
                                         [theme isEqual:@"light"] ? NSAppearanceNameAqua : nil;
@@ -757,8 +830,7 @@ static const CGFloat DefaultPanelHeight = 580;
             }
             if (!success) {
                 self.connectionMessage = @"暂时无法读取采集服务，正在重新连接…";
-                self.item.button.title = @"";
-                self.item.button.imagePosition = NSImageOnly;
+                [self setMenuText:@""];
                 delay = 3;
             }
             self.statusTimer = [NSTimer scheduledTimerWithTimeInterval:delay repeats:NO block:^(NSTimer * __unused timer) {
