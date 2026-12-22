@@ -415,11 +415,11 @@ static const CGFloat DefaultPanelHeight = 580;
     NSEvent *event = NSApp.currentEvent;
     if (event.type == NSEventTypeRightMouseUp ||
         (event.type == NSEventTypeLeftMouseDown && (event.modifierFlags & NSEventModifierFlagControl))) {
+        NSPoint clickLocation = NSEvent.mouseLocation;
         [self closeTurnAndPanel];
         NSStatusBarButton *button = self.item.button;
         [button highlight:YES];
-        // Attaching a permanent menu to the status item would intercept ordinary left clicks.
-        [NSMenu popUpContextMenu:self.statusMenu withEvent:event forView:button];
+        [self.statusMenu popUpMenuPositioningItem:nil atLocation:clickLocation inView:nil];
         [button highlight:self.popover.shown];
         return;
     }
