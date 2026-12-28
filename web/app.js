@@ -470,12 +470,17 @@
     return "剩余 " + parts.filter(Boolean).join(" ");
   }
   // Keep native controls across quota redraws, even when their state arrives first.
-  const showSkill = element("button","","CUskill");
-  showSkill.id = "show-skill";
-  showSkill.type = "button";
-  showSkill.hidden = true;
-  showSkill.title = "在设置中查看并安装 CUskill";
-  showSkill.addEventListener("click", () => send("showSkill"));
+  function settingsShortcut(id, label, action) {
+    const button = element("button","quota-shortcut",label);
+    button.id = id;
+    button.type = "button";
+    button.hidden = true;
+    button.title = "在设置中查看并安装 " + label;
+    button.addEventListener("click", () => send(action));
+    return button;
+  }
+  const showSkill = settingsShortcut("show-skill","CUskill","showSkill");
+  const showStyle = settingsShortcut("show-style","沟通风格","showStyle");
 
   // A one-use confirmation stays in memory only.
   const resetUse = element("button","reset-use","使用");
@@ -493,6 +498,7 @@
   window.addEventListener("antidex-native",({detail}) => {
     if (!native) return;
     showSkill.hidden = detail?.skill?.status !== "missing";
+    showStyle.hidden = detail?.style?.status !== "missing";
     const release = $("app-release");
     const {available, latest, autoInstall, installing, ready, installError} = detail?.update || {};
     release.hidden = !available && !installing && !ready;
@@ -684,6 +690,7 @@
     state.dataset.state = source?.state || "";
     state.title = source?.detail || "";
     head.append(icon,heading);
+    if (provider === "codex") head.append(showStyle);
     if (provider === "antigravity") head.append(showSkill);
     head.append(state);
     card.append(head);
@@ -808,7 +815,7 @@
       const cards = Object.keys(names).map(p => quotaCard(p,current.filter(q=>q.provider===p),
         data.sources[p],cutoff,data.reset_credits));
       groups.replaceChildren(...cards);
-      if (active === showSkill || resetAction.contains(active)) active.focus({preventScroll:true});
+      if (active === showSkill || active === showStyle || resetAction.contains(active)) active.focus({preventScroll:true});
       else if (focusedRow) {
         const row = [...groups.querySelectorAll(".quota-window")].find(el => el.dataset.key === focusedRow.dataset.key);
         const target = row?.querySelector('[data-focus="' + active.dataset.focus + '"]') || row?.querySelector("summary");

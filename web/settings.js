@@ -488,26 +488,41 @@ function renderUpdate({current, latest, available, checking, error, checkedAt, a
   else status.textContent = current === latest ? "已是最新版" : "最新正式版 " + latest;
 }
 
-function renderSkill({status, message}) {
-  const labels = {missing:"未安装", installed:"已安装", update:"可更新", modified:"本地已修改", unavailable:"暂不可用"};
-  const badge = byId("skill-status");
-  byId("skill-section").hidden = false;
+function renderInstallation(key, status) {
+  const labels = {missing:"未安装", installed:"已安装", update:"可更新", modified:key === "style" ? "本地已有指令" : "本地已修改", unavailable:"暂不可用"};
+  const badge = byId(key + "-status");
+  byId(key + "-section").hidden = false;
   badge.textContent = labels[status] || labels.unavailable;
   badge.dataset.state = status === "installed" ? "ok" : status === "unavailable" ? "error" : "";
-  const install = byId("install-skill");
+  const install = byId("install-" + key);
   install.hidden = status !== "missing" && status !== "update";
   install.textContent = status === "update" ? "更新" : "安装";
-  byId("uninstall-skill").hidden = status !== "installed" && status !== "update";
-  byId("reveal-skill").hidden = status !== "modified";
-  byId("skill-actions").hidden = status === "unavailable";
+  byId("uninstall-" + key).hidden = status !== "installed" && status !== "update";
+  byId("reveal-" + key).hidden = status !== "modified";
+  byId(key + "-actions").hidden = status === "unavailable";
+}
+
+function renderSkill({status, message}) {
+  renderInstallation("skill", status);
   byId("skill-message").textContent = message || (status === "modified" ? "已保留本地文件，不会自动覆盖。" :
     status === "unavailable" ? "无法读取 CUskill，请检查安装目录的权限或符号链接。" : "");
+}
+
+function renderStyle({status, message, path, content}) {
+  renderInstallation("style", status);
+  byId("style-location").hidden = !path;
+  byId("style-path").textContent = path || "";
+  byId("style-preview").hidden = !content;
+  byId("style-content").textContent = content || "";
+  byId("style-message").textContent = message || (status === "modified" ? "已保留本地指令，不会覆盖或删除。" :
+    status === "unavailable" ? "无法读取 Codex 全局指令，请检查文件权限。" : "");
 }
 
 window.addEventListener("antidex-native", ({detail}) => {
   if (!detail) return;
   if (native && detail.update?.current) renderUpdate(detail.update);
   if (native && detail.skill) renderSkill(detail.skill);
+  if (native && detail.style) renderStyle(detail.style);
   if (native && typeof detail.setup_notice === "string") {
     byId("runtime-setup").hidden = false;
     byId("setup-note").textContent = detail.setup_notice || "查看 Python、zstd、命令行工具和本机会话。";
@@ -581,6 +596,9 @@ for (const action of ["install", "uninstall", "reveal"]) {
   byId(action + "-skill").addEventListener("click", () => {
     if (!sendNative(action + "Skill")) byId("skill-message").textContent = "无法操作 CUskill，请重新打开设置。";
   });
+  byId(action + "-style").addEventListener("click", () => {
+    if (!sendNative(action + "Style")) byId("style-message").textContent = "无法操作沟通风格指令，请重新打开设置。";
+  });
 }
 byId("check-updates").addEventListener("click", () => {
   if (!sendNative("checkUpdates")) showError("无法检查更新，请重新打开设置。");
@@ -641,14 +659,14 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("focus", () => sendNative("nativeState"));
 window.addEventListener("antidex-command", async ({detail}) => {
-  if (detail !== "alerts" && detail !== "skill") return;
+  if (detail !== "alerts" && detail !== "skill" && detail !== "style") return;
   await ready;
   // The address can change before a queued hashchange updates the current pane.
-  const target = detail === "skill" ? "#sources" : "#general";
+  const target = detail === "alerts" ? "#general" : "#sources";
   if (location.hash !== target) history.replaceState(null, "", target);
   pane();
-  if (detail === "skill") {
-    const section = byId("skill-section");
+  if (detail !== "alerts") {
+    const section = byId(detail + "-section");
     section.hidden = false;
     section.scrollIntoView({block:"center"});
     return;

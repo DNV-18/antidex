@@ -105,6 +105,29 @@
           </div>
         </div>
         <p class="footnote">暂停后保留历史记录，恢复时继续补录。</p>
+        <section id="style-section" aria-labelledby="style-heading" hidden>
+          <h2 id="style-heading">Codex 全局指令</h2>
+          <div class="rows">
+            <div class="row">
+              <div>
+                <div class="source-name"><strong>沟通与方案讨论风格</strong><span id="style-status" class="state" role="status"></span></div>
+                <p class="note" id="style-description">讨论方案时，先肯定具体亮点，再坦诚指出风险和改进建议。</p>
+                <p class="note" id="style-scope">仅追加这段指令，不覆盖已有内容。安装后对新会话生效。</p>
+                <p class="note" id="style-location" hidden><span>安装位置：</span><code id="style-path"></code></p>
+                <p class="note" id="style-message" role="status"></p>
+              </div>
+              <div id="style-actions" hidden>
+                <button type="button" id="install-style" class="apply" aria-describedby="style-description style-scope style-location" hidden>安装</button>
+                <button type="button" id="uninstall-style" hidden>卸载</button>
+                <button type="button" id="reveal-style" hidden>在访达中查看</button>
+              </div>
+            </div>
+            <details id="style-preview" hidden>
+              <summary>查看指令原文</summary>
+              <pre id="style-content"></pre>
+            </details>
+          </div>
+        </section>
         <section id="skill-section" aria-labelledby="skill-heading" hidden>
           <h2 id="skill-heading">Skill</h2>
           <div class="rows">

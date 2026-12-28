@@ -7,6 +7,7 @@
 #import "AppUpdates.h"
 #import "UpdateInstaller.h"
 #import "CodexSkill.h"
+#import "CodexStyle.h"
 #import "QuotaAlerts.h"
 #import "MarkdownRenderer.h"
 #import "RuntimeSetup.h"
@@ -140,6 +141,9 @@ static const CGFloat DefaultPanelHeight = 580;
 @property (strong) UpdateInstaller *installer;
 @property (strong) CodexSkill *skill;
 @property (copy) NSString *skillError;
+@property (strong) CodexStyle *style;
+@property (copy) NSString *stylePath;
+@property (copy) NSString *styleError;
 @property (strong) RuntimeSetup *setup;
 @property BOOL showUpdateResult;
 @property (strong) QuotaAlerts *quotaAlerts;
@@ -214,6 +218,11 @@ static const CGFloat DefaultPanelHeight = 580;
     NSURL *source = [NSBundle.mainBundle URLForResource:@"SKILL" withExtension:@"md" subdirectory:@"skills/codex-use"];
     self.skill = [[CodexSkill alloc] initWithHome:NSFileManager.defaultManager.homeDirectoryForCurrentUser
                                           source:source defaults:NSUserDefaults.standardUserDefaults];
+    NSString *home = NSProcessInfo.processInfo.environment[@"CODEX_HOME"];
+    home = (home.length ? home : @"~/.codex").stringByExpandingTildeInPath;
+    NSURL *directory = home.isAbsolutePath ? [NSURL fileURLWithPath:home isDirectory:YES] : nil;
+    NSURL *styleSource = [NSBundle.mainBundle URLForResource:@"CommunicationStyle" withExtension:@"md"];
+    self.style = [[CodexStyle alloc] initWithDirectory:directory source:styleSource defaults:NSUserDefaults.standardUserDefaults];
     self.setup = [RuntimeSetup new];
     self.setup.onChange = ^{ [owner setupChanged]; };
     [self.setup start];
@@ -542,6 +551,7 @@ static const CGFloat DefaultPanelHeight = 580;
 - (void)openSettingsWithCommand:(NSString *)command {
     [self closeTurnAndPanel];
     self.skillError = nil;
+    self.styleError = nil;
     if (!self.settingsWindow) {
         self.settings = [[MeterSurface alloc] initWithOwner:self isPanel:NO];
         NSRect visible = (self.item.button.window.screen ?: NSScreen.mainScreen).visibleFrame;
@@ -931,6 +941,15 @@ static const CGFloat DefaultPanelHeight = 580;
     if (web == self.settings.web || web == self.panel.web) {
         state[@"update"] = self.installer.state;
         state[@"skill"] = @{@"status":self.skill.status, @"message":self.skillError ?: @""};
+        NSDictionary *style = self.style.state;
+        if (web == self.settings.web) {
+            self.stylePath = style[@"path"];
+            NSMutableDictionary *details = style.mutableCopy;
+            details[@"message"] = self.styleError ?: @"";
+            state[@"style"] = details;
+        } else {
+            state[@"style"] = @{@"status":style[@"status"]};
+        }
         state[@"setup_notice"] = self.setup.notice ?: @"";
     }
     // Only the menu panel and its own collector share this per-launch capability.
@@ -944,19 +963,36 @@ static const CGFloat DefaultPanelHeight = 580;
                    arguments:@{@"state": state} inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
 }
 
-- (void)finishSkillAction:(NSString *)error {
-    self.skillError = error;
+- (BOOL)handleInstallationAction:(NSString *)action {
+    if ([action isEqual:@"installSkill"]) self.skillError = [self.skill install];
+    else if ([action isEqual:@"installStyle"]) self.styleError = [self.style installAtPath:self.stylePath];
+    else if ([action isEqual:@"uninstallSkill"] || [action isEqual:@"uninstallStyle"]) {
+        [self confirmRemovalOfStyle:[action isEqual:@"uninstallStyle"]];
+        return YES;
+    } else if ([action isEqual:@"revealSkill"]) {
+        [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[self.skill.fileURL]];
+        return YES;
+    } else if ([action isEqual:@"revealStyle"] && self.stylePath.length) {
+        [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:self.stylePath]]];
+        return YES;
+    } else return NO;
     [self refreshNativeState];
+    return YES;
 }
 
-- (void)confirmSkillRemoval {
+- (void)confirmRemovalOfStyle:(BOOL)style {
+    NSString *path = self.stylePath;
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"卸载 CUskill？";
-    alert.informativeText = @"将移除 Antigravity 的全局 Skill /codex-use。Codex CLI、会话和其他 Skill 会保留。";
+    alert.messageText = style ? @"卸载沟通与方案讨论风格？" : @"卸载 CUskill？";
+    alert.informativeText = style ? [NSString stringWithFormat:@"仅移除 %@ 中由 Antidex 管理的沟通风格指令，保留其他内容。", path] :
+        @"将移除 Antigravity 的全局 Skill /codex-use。Codex CLI、会话和其他 Skill 会保留。";
     [alert addButtonWithTitle:@"取消"];
     [alert addButtonWithTitle:@"卸载"].hasDestructiveAction = YES;
     [alert beginSheetModalForWindow:self.settingsWindow completionHandler:^(NSModalResponse response) {
-        if (response == NSAlertSecondButtonReturn) [self finishSkillAction:[self.skill uninstall]];
+        if (response != NSAlertSecondButtonReturn) return;
+        if (style) self.styleError = [self.style uninstallAtPath:path];
+        else self.skillError = [self.skill uninstall];
+        [self refreshNativeState];
     }];
 }
 
@@ -1046,15 +1082,13 @@ static const CGFloat DefaultPanelHeight = 580;
         else if ([action isEqual:@"nativeState"]) [self sendNativeStateTo:web error:nil];
         return;
     }
+    if (web == self.settings.web && self.settingsWindow.visible && !self.settingsWindow.attachedSheet &&
+        [self handleInstallationAction:action]) return;
     if ([action isEqual:@"openTurn"] && web == self.panel.web && self.panelVisible) [self openTurn:body];
     else if ([action isEqual:@"settings"]) [self openSettings:nil];
     else if ([action isEqual:@"showSkill"] && web == self.panel.web && self.panelVisible) [self openSettingsWithCommand:@"skill"];
-    else if (web == self.settings.web && self.settingsWindow.visible && !self.settingsWindow.attachedSheet &&
-             ([action isEqual:@"installSkill"] || [action isEqual:@"uninstallSkill"] || [action isEqual:@"revealSkill"])) {
-        if ([action isEqual:@"installSkill"]) [self finishSkillAction:[self.skill install]];
-        else if ([action isEqual:@"uninstallSkill"]) [self confirmSkillRemoval];
-        else [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[self.skill.fileURL]];
-    } else if ([action isEqual:@"exportCSV"] && web == self.panel.web && self.panelVisible &&
+    else if ([action isEqual:@"showStyle"] && web == self.panel.web && self.panelVisible) [self openSettingsWithCommand:@"style"];
+    else if ([action isEqual:@"exportCSV"] && web == self.panel.web && self.panelVisible &&
              [body[@"params"] isKindOfClass:NSDictionary.class]) [self exportCSV:body[@"params"]];
     else if ([action isEqual:@"close"]) {
         if (web == self.panel.web && self.turnWindow) [self.turnWindow performClose:nil];
